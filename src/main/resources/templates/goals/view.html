@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HireLine · Goal</title>
+    <link rel="stylesheet" href="/app.css">
+    <!-- Simple polling while the AI drafts in the background. -->
+    <meta th:if="${goal.aiDraftStatus().name() == 'DRAFTING' or goal.aiDraftStatus().name() == 'ASKING'}"
+          http-equiv="refresh" content="2">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('goals')}"></nav>
+<main>
+<h1 th:text="${goal.role()} ?: 'New hiring goal'">Role</h1>
+<p class="muted">Goal as written: “<span th:text="${goal.rawText()}">text</span>”</p>
+<p class="next" data-testid="next" th:if="${next}" th:text="${next}">Next: …</p>
+<p class="summary-line" th:if="${approvedProfile != null}"
+   th:with="apps=${goal.applications()}, accepting=${apps.acceptingOn(today)}">
+    Target <b th:text="${goal.targetHires()}">20</b> hires
+    <span th:if="${goal.deadline()}" th:text="|by ${@labels.day(goal.deadline())}|">by 31 Mar 2027</span>
+    · applications <b th:if="${accepting}" class="ok">open</b><b th:unless="${accepting}" class="problems">closed</b>
+</p>
+<details th:if="${approvedProfile != null}" class="audit"
+         th:attr="open=${applicationProblems.isEmpty()} ? null : 'open'"
+         th:with="jobPath=@{/jobs/{id}(id=${goal.id()})}, apps=${goal.applications()}, accepting=${apps.acceptingOn(today)}">
+    <summary>Job page and applications <span class="muted">the link to share, and opening or closing applications</span></summary>
+    <p>
+        Job page:
+        <a th:href="${jobPath}" target="_blank" th:text="${jobPath}">/jobs/1</a>
+        <button type="button" id="copy-job-link" th:attr="data-path=${jobPath}">Copy link</button>
+        · <a href="/jobs" target="_blank">Open jobs (what candidates see)</a>
+    </p>
+    <p>
+        Applications:
+        <b th:if="${accepting}" class="ok">open</b><b th:unless="${accepting}" class="problems">closed</b>
+        <span th:if="${accepting and apps.closeOn() != null}" th:text="|until ${apps.closeOn()} (last day to apply)|">until</span>
+        <span th:if="${accepting and apps.closeOn() == null}">with no end date</span>
+        <span th:if="${!apps.open()}">by recruiter</span>
+        <span th:if="${apps.open() and !accepting}" th:text="|: the last day to apply was ${apps.closeOn()}|">date passed</span>
+        <span class="muted" th:if="${apps.changedBy() != null}"
+              th:text="|· changed by ${apps.changedBy()} at ${@labels.time(apps.changedAt())}|">· changed by</span>
+    </p>
+    <ul class="problems" th:unless="${applicationProblems.isEmpty()}">
+        <li th:each="p : ${applicationProblems}" th:text="${p}">problem</li>
+    </ul>
+    <form method="post" th:action="@{/goals/{id}/applications(id=${goal.id()})}">
+        <label>Last day to apply <input type="date" name="closeOn" th:min="${today}"
+               th:value="${accepting ? apps.closeOn() : null}"> <span class="muted">empty = no end date</span></label>
+        <label>Your name <input name="changedBy" required></label>
+        <button name="action" value="open" th:text="${accepting ? 'Save date' : 'Reopen applications'}">Reopen</button>
+        <button th:if="${accepting}" name="action" value="close" formnovalidate>Close applications now</button>
+    </form>
+    <script>
+        document.getElementById('copy-job-link').addEventListener('click', async event => {
+            await navigator.clipboard.writeText(location.origin + event.target.dataset.path);
+            event.target.textContent = 'Copied';
+        });
+    </script>
+</details>
+
+<!-- The hiring manager's own page: a chat about the candidates, where they shortlist or pass (they confirm each). -->
+<details th:if="${approvedProfile != null}" class="audit" data-testid="manager-link-box">
+    <summary>Hiring manager's link <span class="muted">their chat about the candidates; their decisions are emailed to you</span></summary>
+    <p>Send this private link to the hiring manager:
+        <a th:href="${managerLink}" target="_blank" data-testid="manager-link" th:text="${managerLink}">/manager/…</a>
+        <input type="hidden" th:value="${managerLink}">
+        <button type="button" class="secondary small" onclick="copyLink(this)">Copy link</button></p>
+    <script th:src="@{/copy.js}" src="/copy.js"></script>
+</details>
+
+<!-- AI intake chat: the AI asks one question at a time, each built on the answers so far; then it drafts. -->
+<section th:if="${goal.aiDraftStatus().name() == 'ASKING' or goal.aiDraftStatus().name() == 'QUESTIONS'
+                 or (goal.aiDraftStatus().name() == 'DRAFTING' and goal.intake() != null and profile == null)}"
+         class="intake" data-testid="intake"
+         th:with="chat=${intakeChat}, waiting=${goal.aiDraftStatus().name() == 'QUESTIONS'}">
+    <b>Before drafting, the AI asks you a few questions</b>
+    <span class="muted" th:text="|(at most ${intakeMax}).|">(at most 5).</span>
+    <div th:each="q, i : ${chat}">
+        <div class="turn buyer" data-testid="intake-question">
+            <b>AI</b>
+            <div th:text="${q.question()}">Which cities?</div>
+            <span class="muted" th:if="${q.why() != null}" th:text="|Why: ${q.why()}|">Why</span>
+        </div>
+        <div class="turn candidate" th:if="${q.answered()}" data-testid="intake-reply">
+            <b>You</b><div th:text="${q.answer()}">Mumbai</div>
+        </div>
+        <div class="turn candidate muted" th:if="${!q.answered() and !(waiting and i.last)}">
+            <b>You</b><div>Skipped</div>
+        </div>
+    </div>
+    <p class="muted" th:if="${goal.aiDraftStatus().name() == 'ASKING'}" data-testid="asking"
+       th:text="${chat.isEmpty()} ? 'The AI is reading your goal…' : 'The AI is thinking of its next question…'">…</p>
+    <form th:if="${waiting}" method="post" th:action="@{/goals/{id}/intake(id=${goal.id()})}" id="intake-form">
+        <ul class="problems" th:unless="${intakeProblems.isEmpty()}">
+            <li th:each="p : ${intakeProblems}" th:text="${p}">problem</li>
+        </ul>
+        <input type="hidden" name="question" th:value="${chat.size()}">
+        <textarea name="answer" rows="3" maxlength="500" autofocus data-testid="intake-answer"
+                  th:text="${intakeAnswer}"></textarea>
+        <p>
+            <button class="primary" name="action" value="answer" data-testid="send-answer">Send</button>
+            <button class="secondary" name="action" value="skip" data-testid="skip-question">Skip this question</button>
+            <button class="secondary" name="action" value="enough" data-testid="draft-now">Enough, draft now</button>
+            <span class="muted">Enter to send, Shift+Enter for a new line. "Enough" keeps what is in the box.</span>
+        </p>
+        <script>
+            // Enter sends, Shift+Enter adds a line, as in the AI interview.
+            const intakeForm = document.getElementById('intake-form');
+            const intakeBox = intakeForm.querySelector('textarea');
+            intakeBox.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                    event.preventDefault();
+                    if (intakeBox.value.trim()) {
+                        intakeForm.querySelector('[value=answer]').click();
+                    }
+                }
+            });
+        </script>
+    </form>
+</section>
+<p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}" data-testid="drafting">The AI is drafting a role profile…</p>
+<div th:if="${goal.aiDraftStatus().name() == 'FAILED'}">
+    <form method="post" th:action="@{/goals/{id}/draft/retry(id=${goal.id()})}">
+        <span class="problems">The AI could not draft this profile.</span>
+        <button>Try again</button>
+    </form>
+    <details><summary class="muted">Details</summary>
+        <p class="muted" th:text="${goal.aiDraftError()}">error</p></details>
+</div>
+
+<!-- Draft: the recruiter confirms or corrects each line, and the AI drafts again with them. -->
+<form th:if="${assumptionsEditable}" method="post" class="assumptions"
+      th:action="@{/goals/{id}/assumptions(id=${goal.id()})}">
+    <b th:if="${goal.recruiterAssumptions().isEmpty()}">The AI assumed. Confirm or correct before approving:</b>
+    <b th:unless="${goal.recruiterAssumptions().isEmpty()}">Your corrections, plus anything new the AI assumed:</b>
+    <ul class="problems" th:unless="${assumptionProblems.isEmpty()}">
+        <li th:each="p : ${assumptionProblems}" th:text="${p}">problem</li>
+    </ul>
+    <div id="assumption-rows">
+        <p th:each="line : ${assumptionLines}">
+            <input name="assumptions" th:value="${line}" size="80" maxlength="300">
+            <button type="button" class="remove-line">Remove</button>
+        </p>
+    </div>
+    <p>
+        <button type="button" id="add-line">+ Add a note</button>
+        <button class="secondary">Redraft with these</button>
+    </p>
+    <details><summary class="muted">How redrafting works</summary>
+    <span class="muted">
+        Keep a line to confirm it, change it to correct it, or add what the AI should know.
+        The AI gets draft v<span th:text="${profile.version()}">1</span> as last saved, with your edits, and changes only
+        what your corrections require. Save the form below first: unsaved edits there are lost.
+    </span></details>
+    <template id="new-line">
+        <p><input name="assumptions" size="80" maxlength="300"> <button type="button" class="remove-line">Remove</button></p>
+    </template>
+    <script>
+        const lines = document.getElementById('assumption-rows');
+        document.getElementById('add-line').addEventListener('click', () => {
+            lines.insertAdjacentHTML('beforeend', document.getElementById('new-line').innerHTML);
+            lines.lastElementChild.querySelector('input').focus();
+        });
+        lines.addEventListener('click', event => {
+            if (event.target.matches('.remove-line')) {
+                event.target.closest('p').remove();
+            }
+        });
+    </script>
+</form>
+
+<!-- Approved, or the AI is busy: read-only. -->
+<details th:unless="${assumptionsEditable or (goal.aiDraftAssumptions().isEmpty() and goal.recruiterAssumptions().isEmpty())}"
+     class="audit"><summary>The AI's assumptions and your corrections</summary><div class="assumptions">
+    <th:block th:unless="${goal.recruiterAssumptions().isEmpty()}">
+        <b>Your corrections:</b>
+        <ul><li th:each="a : ${goal.recruiterAssumptions()}" th:text="${a}">correction</li></ul>
+    </th:block>
+    <th:block th:unless="${goal.aiDraftAssumptions().isEmpty()}">
+        <b>The AI assumed:</b>
+        <ul><li th:each="a : ${goal.aiDraftAssumptions()}" th:text="${a}">assumption</li></ul>
+    </th:block>
+</div></details>
+
+<th:block th:if="${profile != null}">
+    <div class="heading-row">
+        <h2>
+            Role profile v<span th:text="${profile.version()}">1</span>
+            <span th:if="${profile.isApproved()}" class="badge approved" data-testid="profile-approved">approved</span>
+            <span th:unless="${profile.isApproved()}" class="badge">draft</span>
+        </h2>
+        <!-- Next to the heading, not inside the details: changing the profile always starts a new version. -->
+        <form th:if="${profile.isApproved()}" method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
+            <button class="secondary small" data-testid="start-new-version">Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
+        </form>
+    </div>
+    <!-- A draft over a live version: say which one candidates are on, and offer to drop the draft. -->
+    <div th:if="${!profile.isApproved() and approvedProfile != null}" class="live-version" data-testid="live-version">
+        <p><b>v<span th:text="${approvedProfile.version()}">1</span> is live:</b> the job page, screening and interviews use it.
+            v<span th:text="${profile.version()}">2</span> is a draft until you approve it.
+            <a th:href="@{/jobs/{id}(id=${goal.id()})}" target="_blank" rel="noopener">See the live version on the job page</a></p>
+        <form th:if="${form != null}" method="post" th:action="@{/goals/{id}/profile/discard(id=${goal.id()})}"
+              onsubmit="return confirm('Discard this draft? Its criteria, rounds, interview and job description edits are lost and the live version stays. The role, target hires and deadline keep what you saved.');">
+            <button class="secondary small" data-testid="discard-draft">Discard draft</button>
+        </form>
+    </div>
+    <!-- Before approval: who the draft would move across the bar, from saved facts (ProfileImpact, no AI). -->
+    <div th:if="${draftPreview != null}" class="card-box impact" data-testid="draft-impact" th:with="ch=${draftPreview.change()}">
+        <h3>What this draft changes</h3>
+        <p th:unless="${ch.relaxed().isEmpty()}" data-testid="impact-relaxed">
+            Making <q th:text="${#strings.listJoin(ch.relaxed(), ', ')}">Cold calling</q>
+            <span th:text="${ch.relaxed().size() == 1} ? 'a nice-to-have:' : 'nice-to-haves:'">a nice-to-have:</span>
+            <b th:text="${ch.gained().size() == 1} ? '1 more person meets the bar' : |${ch.gained().size()} more people meet the bar|">4 more people meet the bar</b>
+            <span class="muted">(all must-haves and a score of at least the bar, from their saved resume facts)</span></p>
+        <p th:unless="${ch.tightened().isEmpty()}">Making <q th:text="${#strings.listJoin(ch.tightened(), ', ')}">Hindi</q>
+            <span th:text="${ch.tightened().size() == 1} ? 'a must-have.' : 'must-haves.'">a must-have.</span></p>
+        <p th:unless="${ch.changesAnything()}" class="muted">Nobody's place against the bar changes.</p>
+        <th:block th:if="${!ch.gained().isEmpty()}">
+            <p>Would now meet the bar:</p>
+            <ul><li th:each="id : ${ch.gained()}" th:with="c=${draftPreview.people().get(id)}" data-testid="impact-gained">
+                <a th:href="@{/candidates/{id}(id=${id})}" th:text="${c.name()}">Asha Verma</a>
+                <span class="muted" th:text="${@labels.stage(c.stage(), stagePlan)}">Applied</span>
+                <span th:if="${c.stage().name() == 'REJECTED'}" class="muted">(rejected: stays rejected unless you undo it)</span></li></ul>
+        </th:block>
+        <th:block th:if="${!ch.lost().isEmpty()}">
+            <p>Would no longer meet the bar:</p>
+            <ul><li th:each="id : ${ch.lost()}" th:with="c=${draftPreview.people().get(id)}" data-testid="impact-lost">
+                <a th:href="@{/candidates/{id}(id=${id})}" th:text="${c.name()}">Rahul Mehta</a>
+                <span class="muted" th:text="${@labels.stage(c.stage(), stagePlan)}">Applied</span></li></ul>
+        </th:block>
+        <p th:unless="${ch.notPreviewed().isEmpty()}" class="muted"
+           th:text="|Not in this preview: ${#strings.listJoin(ch.notPreviewed(), ', ')} (new; the AI reads it from each resume after you approve).|">Not in this preview: …</p>
+    </div>
+
+    <!-- After approval: who now meets every must-have, against the version before (ProfileImpact, no AI). -->
+    <details th:if="${versionChange != null}" class="audit" data-testid="version-change" th:with="vc=${versionChange}">
+        <summary th:text="|What changed in v${vc.version()}: ${vc.nowMeetAll().size()} now meet every must-have|">What changed in v2</summary>
+        <p class="muted" th:if="${vc.rescoring() > 0}" th:text="|Re-scoring ${vc.rescoring()} resume(s) against v${vc.version()}; this list fills in as it goes.|">Re-scoring…</p>
+        <table th:unless="${vc.nowMeetAll().isEmpty()}">
+            <tr><th>Candidate</th><th>Stage</th><th th:text="|Rank in v${vc.previous()}|">Rank in v1</th><th th:text="|Rank in v${vc.version()}|">Rank in v2</th></tr>
+            <tr th:each="m : ${vc.nowMeetAll()}" data-testid="version-change-row">
+                <td><a th:href="@{/candidates/{id}(id=${m.candidate().id()})}" th:text="${m.candidate().name()}">Asha</a></td>
+                <td th:text="${@labels.stage(m.candidate().stage(), stagePlan)}">Applied</td>
+                <td th:text="${m.oldRank()}">12</td>
+                <td th:text="${m.newRank()}">4</td>
+            </tr>
+        </table>
+        <p class="muted">Rejected people stay rejected unless you undo the reject on their page.</p>
+    </details>
+
+    <!-- Approved: read-only, one click away. Changing it means a new version. -->
+    <details th:if="${profile.isApproved()}" class="audit">
+        <summary>Criteria, interview rounds and the AI interview
+            <span class="muted" th:text="|${profile.criteria().size()} criteria · ${planInUse.plan().size()} rounds · approved by ${profile.approvedBy()}|">x</span></summary>
+        <p>Approved by <b th:text="${profile.approvedBy()}">name</b>
+            at <span th:text="${@labels.time(profile.approvedAt())}">time</span>,
+            from the AI draft by model <code th:text="${profile.model()}">fake</code>,
+            prompt <code th:text="${profile.promptVersion()}">v1</code>.</p>
+        <table>
+            <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Why</th></tr>
+            <tr th:each="c : ${profile.criteria()}">
+                <td th:text="${c.name()}">name</td>
+                <td th:text="${c.importance().label()}">MUST</td>
+                <td th:text="${c.weight()}">5</td>
+                <td class="muted" th:text="${c.reason()}">reason</td>
+            </tr>
+        </table>
+        <h3>Interview rounds after screening</h3>
+        <p class="muted" th:if="${planInUse.source().name() == 'DEFAULT'}">
+            This version was approved before round plans existed, so the default plan applies.
+            Starting a new version lets you change it.</p>
+        <table>
+            <tr><th>#</th><th>Round</th><th>Run by</th><th>What it checks</th></tr>
+            <tr th:each="r, s : ${planInUse.plan().rounds()}">
+                <td th:text="${s.count}">1</td>
+                <td th:text="${r.name()}">name</td>
+                <td th:text="${r.owner().name() == 'AI'} ? 'AI interview' : ${r.ownerRole()}">role</td>
+                <td class="muted"><span th:text="${r.checks()}">checks</span>
+                    <th:block th:if="${criticalByRound.containsKey(s.count)}"><br><b data-testid="critical-in-round"
+                        th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(s.count), ', ')}|">x</b></th:block></td>
+            </tr>
+        </table>
+        <h3>AI interview (round 1)</h3>
+        <p class="muted" th:if="${profile.interviewSpec() == null}">
+            This version was approved before interviews were drafted per role, so the default interview applies.
+            Starting a new version lets you change it.</p>
+        <div th:replace="~{goals/view :: specSummary(${specInUse})}"></div>
+        <p class="muted">Criteria, rounds and the interview change only in a new version (Edit, next to the heading).</p>
+    </details>
+
+    <!-- Draft: editable. -->
+    <details th:unless="${profile.isApproved()}" class="audit"><summary>Where this draft came from</summary>
+        <p class="muted">From the AI draft by model <code th:text="${profile.model()}">fake</code>,
+            prompt <code th:text="${profile.promptVersion()}">v1</code>.</p></details>
+    <form th:if="${form != null}" method="post" th:action="@{/goals/{id}/profile(id=${goal.id()})}" th:object="${form}">
+        <ul class="problems" th:unless="${problems.isEmpty()}">
+            <li th:each="p : ${problems}" th:text="${p}">problem</li>
+        </ul>
+        <label>Role <input th:field="*{role}" size="40"></label>
+        <label>Target hires <input type="number" min="1" th:field="*{targetHires}"></label>
+        <label>Deadline <input type="date" th:field="*{deadline}"></label>
+
+        <table>
+            <thead>
+            <tr><th>Criterion</th><th>Importance</th><th>Weight (1–10)</th><th>Why</th><th></th></tr>
+            </thead>
+            <tbody id="criteria-rows" th:attr="data-next-index=*{criteria.size()}">
+            <tr th:each="row, s : *{criteria}">
+                <td><input th:field="*{criteria[__${s.index}__].name}" size="30"></td>
+                <td>
+                    <select th:field="*{criteria[__${s.index}__].importance}">
+                        <option value="MUST">Must-have</option>
+                        <option value="NICE">Nice-to-have</option>
+                        <option value="CRITICAL">Critical-to-hire</option>
+                    </select>
+                </td>
+                <td><input type="number" min="1" max="10" th:field="*{criteria[__${s.index}__].weight}"></td>
+                <td><input th:field="*{criteria[__${s.index}__].reason}" size="40"></td>
+                <td><button type="button" class="remove-row">Remove</button></td>
+            </tr>
+            </tbody>
+        </table>
+        <p><button type="button" id="add-row">+ Add criterion</button></p>
+
+        <h3>Interview rounds after screening</h3>
+        <p class="muted">3 to 7 rounds. Round 1 is always the AI interview; the later rounds are run by people.</p>
+        <table>
+            <thead><tr><th>#</th><th>Round</th><th>Run by</th><th>What it checks</th><th></th></tr></thead>
+            <tbody id="round-rows" th:attr="data-next-index=*{rounds.size()}">
+            <tr th:each="row, s : *{rounds}">
+                <td th:text="${s.count}">1</td>
+                <td><input th:field="*{rounds[__${s.index}__].name}" size="22"></td>
+                <th:block th:if="${s.first}">
+                    <td>AI interview</td>
+                    <td class="muted"><span th:text="${planInUse.plan().rounds().isEmpty() ? '' : planInUse.plan().round(1).checks()}">
+                        Fixed by the interview rubric</span>
+                        <th:block th:if="${criticalByRound.containsKey(1)}"><br><b data-testid="critical-in-round"
+                            th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(1), ', ')}|">x</b></th:block></td>
+                    <td></td>
+                </th:block>
+                <th:block th:unless="${s.first}">
+                    <td><input th:field="*{rounds[__${s.index}__].ownerRole}" size="18" placeholder="e.g. Sales manager"></td>
+                    <td><input th:field="*{rounds[__${s.index}__].checks}" size="50">
+                        <th:block th:if="${criticalByRound.containsKey(s.count)}"><br><b data-testid="critical-in-round"
+                            th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(s.count), ', ')}|">x</b></th:block></td>
+                    <td><button type="button" class="remove-round">Remove</button></td>
+                </th:block>
+            </tr>
+            </tbody>
+        </table>
+        <p><button type="button" id="add-round">+ Add round</button> <span class="muted" id="round-count"></span></p>
+
+        <h3>AI interview (round 1)</h3>
+        <th:block th:if="*{spec == null}">
+            <p class="muted">This draft has no interview of its own, so the default interview applies.</p>
+            <div th:replace="~{goals/view :: specSummary(${specInUse})}"></div>
+        </th:block>
+        <th:block th:unless="*{spec == null}">
+            <p class="muted">The AI plays one person; code runs the parts in this order and scores the skills below.
+                You can change the text. To change the skills, correct the assumptions and redraft.</p>
+            <label>Title <input th:field="*{spec.title}" size="40" data-testid="spec-title"></label>
+            <label>The AI plays <input th:field="*{spec.personaName}" size="16" data-testid="spec-persona-name"></label>
+            <label>Their role <input th:field="*{spec.personaRole}" size="24"></label>
+            <label>Scenario (for the AI)
+                <textarea th:field="*{spec.scenario}" rows="4" data-testid="spec-scenario"></textarea></label>
+            <label>What the candidate is told
+                <textarea th:field="*{spec.candidateBrief}" rows="3"></textarea></label>
+            <label>Opening line <input th:field="*{spec.opening}" size="80"></label>
+            <table>
+                <tr><th>Part</th><th>What happens</th><th>Fallback line</th></tr>
+                <tr th:each="part : ${parts}">
+                    <td th:text="${part}">EXPLORE</td>
+                    <td><textarea th:field="*{spec.goals[__${part}__]}" rows="2"></textarea></td>
+                    <td><textarea th:field="*{spec.fallbacks[__${part}__]}" rows="2"></textarea></td>
+                </tr>
+            </table>
+            <div th:replace="~{goals/view :: specSkills(${profile.interviewSpec()})}"></div>
+        </th:block>
+        <template id="new-round">
+            <tr>
+                <td></td>
+                <td><input name="rounds[ROW_INDEX].name" size="22"></td>
+                <td><input name="rounds[ROW_INDEX].ownerRole" size="18" placeholder="e.g. Sales manager"></td>
+                <td><input name="rounds[ROW_INDEX].checks" size="50"></td>
+                <td><button type="button" class="remove-round">Remove</button></td>
+            </tr>
+        </template>
+
+        <!-- Blank row used by "+ Add criterion". ROW_INDEX is replaced with the next free index. -->
+        <template id="new-row">
+            <tr>
+                <td><input name="criteria[ROW_INDEX].name" size="30"></td>
+                <td>
+                    <select name="criteria[ROW_INDEX].importance">
+                        <option value="MUST">Must-have</option>
+                        <option value="NICE" selected>Nice-to-have</option>
+                        <option value="CRITICAL">Critical-to-hire</option>
+                    </select>
+                </td>
+                <td><input type="number" min="1" max="10" name="criteria[ROW_INDEX].weight"></td>
+                <td><input name="criteria[ROW_INDEX].reason" size="40"></td>
+                <td><button type="button" class="remove-row">Remove</button></td>
+            </tr>
+        </template>
+        <script>
+            // Add/remove criterion rows in the browser. Indexes only need to be unique:
+            // gaps left by removed rows are fine, the server skips empty rows.
+            const rows = document.getElementById('criteria-rows');
+            let nextIndex = Number(rows.dataset.nextIndex);
+            document.getElementById('add-row').addEventListener('click', () => {
+                const html = document.getElementById('new-row').innerHTML.replaceAll('ROW_INDEX', nextIndex++);
+                rows.insertAdjacentHTML('beforeend', html);
+                rows.lastElementChild.querySelector('input').focus();
+            });
+            rows.addEventListener('click', event => {
+                if (event.target.matches('.remove-row')) {
+                    event.target.closest('tr').remove();
+                }
+            });
+
+            // Same for rounds. Round 1 (the AI interview) has no Remove button; "Add" stops at 7.
+            // The server checks 3 to 7 rounds whatever the page does.
+            const MAX_ROUNDS = 7;
+            const roundRows = document.getElementById('round-rows');
+            const addRound = document.getElementById('add-round');
+            let nextRound = Number(roundRows.dataset.nextIndex);
+            const updateRoundCount = () => {
+                const count = roundRows.children.length;
+                addRound.disabled = count >= MAX_ROUNDS;
+                document.getElementById('round-count').textContent = count + ' of ' + MAX_ROUNDS + ' rounds';
+            };
+            addRound.addEventListener('click', () => {
+                const html = document.getElementById('new-round').innerHTML.replaceAll('ROW_INDEX', nextRound++);
+                roundRows.insertAdjacentHTML('beforeend', html);
+                roundRows.lastElementChild.querySelector('input').focus();
+                updateRoundCount();
+            });
+            roundRows.addEventListener('click', event => {
+                if (event.target.matches('.remove-round')) {
+                    event.target.closest('tr').remove();
+                    updateRoundCount();
+                }
+            });
+            updateRoundCount();
+        </script>
+
+        <fieldset class="job-description" data-testid="jd-edit">
+            <legend>Job description <span class="muted">(on the public job page once approved)</span></legend>
+            <span class="badge" th:if="${profile.jobDescription() != null}">AI-written, edit freely</span>
+            <label>Summary <textarea th:field="*{jdSummary}" rows="3" maxlength="800" data-testid="jd-summary"></textarea></label>
+            <label>What you will do <span class="muted">(one per line, 2 to 8)</span>
+                <textarea th:field="*{jdResponsibilities}" rows="4"></textarea></label>
+            <label>What we look for <span class="muted">(one per line, 2 to 8)</span>
+                <textarea th:field="*{jdLookingFor}" rows="4"></textarea></label>
+        </fieldset>
+        <details class="audit" th:if="${profile.intake() != null}" data-testid="intake-answers">
+            <summary>What the AI asked before drafting</summary>
+            <ul><li th:each="q : ${profile.intake().questions()}">
+                <span th:text="${q.question()}">Which cities?</span> →
+                <b th:if="${q.answered()}" th:text="${q.answer()}">Mumbai and Pune</b>
+                <span th:unless="${q.answered()}" class="muted">skipped (see the AI's assumptions)</span></li></ul>
+        </details>
+
+        <!-- One line for the AI: its button sends action=change. It comes after the Save buttons in the form's order
+             (flex order puts it on top), so Enter in any field saves and never asks the AI. -->
+        <div class="form-end">
+            <div class="action-bar">
+                <!-- Save draft comes first: it is the form's default button, so pressing Enter saves and never approves. -->
+                <button class="secondary" name="action" value="save">Save draft</button>
+                <span class="approve">
+                    <label class="inline">Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
+                    <button class="primary" name="action" value="approve" data-testid="approve-profile">Save and approve</button>
+                </span>
+            </div>
+            <div class="ai-change card-box">
+                <label class="inline">Tell the AI what to change
+                    <input name="instruction" size="50" maxlength="300" th:value="${instruction}" data-testid="ai-change"
+                           placeholder="e.g. make it more senior, or add Hindi with customers"></label>
+                <button class="secondary" name="action" value="change" data-testid="ai-change-send">Ask the AI to redraft</button>
+                <span class="muted">Saves your edits first; the AI changes only what you ask.</span>
+            </div>
+        </div>
+    </form>
+</th:block>
+
+<!-- Shown once any profile exists, so a failed redraft of v2 does not hide v1's candidates. -->
+<section id="candidates" th:if="${profile != null}">
+    <h2>Candidates</h2>
+    <p th:if="${approvedProfile == null}" class="muted">Approve the role profile to start uploading resumes.</p>
+
+    <th:block th:if="${approvedProfile != null}">
+        <ul class="counts" data-testid="stage-counts" th:unless="${view == 'board'}">
+            <li th:each="c : ${stageCounts}" th:attr="data-stage=${c.stage()}"
+                th:classappend="${c.count() == 0} ? 'muted'"><span th:text="${c.label()}">Applied</span><b th:text="${c.count()}">5</b></li>
+        </ul>
+        <p th:if="${uploadMessage}" th:text="${uploadMessage}">3 resumes uploaded.</p>
+        <ul class="problems" th:if="${uploadProblems != null and !uploadProblems.isEmpty()}">
+            <li th:each="p : ${uploadProblems}" th:text="${p}">problem</li>
+        </ul>
+        <form method="post" enctype="multipart/form-data" th:action="@{/goals/{id}/candidates(id=${goal.id()})}">
+            <input type="file" name="files" data-testid="resume-files" multiple required accept=".pdf,.doc,.docx,.txt">
+            <button class="primary" data-testid="upload-resumes">Upload resumes</button>
+            <span class="muted">PDF, Word or text, up to 5 MB each. Candidates can also apply on the job page.</span>
+        </form>
+    </th:block>
+
+    <p th:if="${approvedProfile != null and view != null}" class="view-toggle">
+        <a th:href="@{/goals/{id}(id=${goal.id()})} + '#candidates'" th:classappend="${view == 'board'} ? 'active'"
+           data-testid="view-board">Board</a>
+        <a th:href="@{/goals/{id}(id=${goal.id()},view='list')} + '#candidates'" th:classappend="${view == 'list'} ? 'active'"
+           data-testid="view-list">List</a>
+    </p>
+
+    <p th:if="${view == 'board' and failedReadingCount != null and failedReadingCount > 0}" class="problems" data-testid="board-failed-readings">
+        <span th:text="${failedReadingCount}">1</span> resume(s) could not be read.
+        <a th:href="@{/goals/{id}(id=${goal.id()},view='list')} + '#candidates'">Read them again from the list</a>.
+    </p>
+    <p th:if="${view == 'board' and readingCount != null and readingCount > 0}" class="muted" data-testid="board-reading">
+        The AI is reading <span th:text="${readingCount}">2</span> resume(s); their cards say "not read yet".
+        <a th:href="@{/goals/{id}(id=${goal.id()},view='list')} + '#candidates'">Watch them in the List</a>, which updates on its own.
+    </p>
+    <!-- Board: read-only. A card opens the candidate page, where moves take reasons and interviewers. -->
+    <div class="board" th:if="${view == 'board' and board != null}" data-testid="board">
+        <th:block th:each="col : ${board}">
+            <section class="column" th:unless="${col.stage().name() == 'REJECTED'}"
+                     th:attr="data-testid='board-column',data-stage=${col.stage()}">
+                <h3><span th:text="${col.label()}">Applied</span> <span class="muted" th:text="${col.cards().size()}">5</span></h3>
+                <a th:each="card : ${col.cards()}" class="card" th:href="@{/candidates/{id}(id=${card.id()})}"
+                   data-testid="board-card" th:attr="data-candidate-id=${card.id()}">
+                    <b th:text="${card.name()}">Name</b>
+                    <span class="muted" th:text="${card.score() != null} ? ${#numbers.formatDecimal(card.score(), 1, 1)} : 'not read yet'">78.8</span>
+                    <span th:if="${card.score() != null and !card.mustHavesMet()}" class="problems" title="Missing a must-have">✗</span>
+                    <span th:if="${card.roundStatus() != null}" class="badge" data-testid="card-round-status"
+                          th:text="${card.roundStatus()}">awaiting feedback</span>
+                    <span th:if="${card.verdict() != null and card.roundStatus() == null}" class="badge"
+                          th:classappend="${card.verdict().name() == 'ADVANCE'} ? 'approved' : (${card.verdict().name() == 'REJECT'} ? 'failed' : 'pending')"
+                          th:text="${card.verdict()}">ADVANCE</span>
+                </a>
+            </section>
+            <details class="column rejected" th:if="${col.stage().name() == 'REJECTED'}"
+                     th:attr="data-testid='board-column',data-stage=${col.stage()}">
+                <summary><span th:text="${col.label()}">Rejected</span> <span class="muted" th:text="${col.cards().size()}">13</span></summary>
+                <a th:each="card : ${col.cards()}" class="card" th:href="@{/candidates/{id}(id=${card.id()})}"
+                   data-testid="board-card" th:attr="data-candidate-id=${card.id()}">
+                    <b th:text="${card.name()}">Name</b>
+                    <span class="muted" th:text="${card.score() != null} ? ${#numbers.formatDecimal(card.score(), 1, 1)} : ''">78.8</span>
+                </a>
+            </details>
+        </th:block>
+    </div>
+
+    <!-- Also served alone by GET /goals/{id}/candidates, so the script below can refresh just this part. -->
+    <div id="candidate-list" th:fragment="candidateList" th:unless="${view == 'board'}"
+         th:with="reading=${ranked.?[candidate().aiFactsStatus().name() == 'EXTRACTING'].size() > 0}"
+         th:attr="data-reading=${reading},data-refresh-url=@{/goals/{id}/candidates(id=${goalId},page=${page})}">
+        <p class="muted" th:unless="${ranked.isEmpty()}">
+            Ranked against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
+            everyone with all must-haves first, then by score.
+        </p>
+        <table th:unless="${ranked.isEmpty()}">
+            <tr><th>#</th><th>Name</th><th>Score</th><th>Must-haves</th><th>Stage</th></tr>
+            <tr th:each="r, s : ${ranked}" th:with="c=${r.candidate()}, score=${r.score()}"
+                data-testid="candidate-row" th:attr="data-candidate-id=${c.id()},data-email=${c.email()}">
+                <td th:text="${score != null ? offset + s.index + 1 : '—'}">1</td>
+                <td>
+                    <a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a>
+                    <span th:if="${c.source().name() == 'APPLIED'}" class="badge">applied</span>
+                    <th:block th:switch="${c.aiFactsStatus().name()}">
+                        <span th:case="'EXTRACTING'" class="badge" data-testid="reading">reading…</span>
+                        <form th:case="'FAILED'" method="post" class="inline"
+                              th:action="@{/candidates/{id}/screening/retry(id=${c.id()},back='goal')}">
+                            <span class="badge failed" th:title="${c.aiFactsError()}">could not read</span>
+                            <button>Read again</button>
+                        </form>
+                    </th:block>
+                </td>
+                <td th:text="${score != null ? #numbers.formatDecimal(score.score(), 1, 1) : '—'}">78.8</td>
+                <td th:if="${score == null}">—</td>
+                <td th:if="${score != null and score.mustHavesMet()}" class="ok">✓ all</td>
+                <td th:if="${score != null and !score.mustHavesMet()}" class="problems"
+                    th:title="${#strings.listJoin(score.missingMustHaves(), ', ')}"
+                    th:text="|✗ ${score.missingMustHaves().size()} missing|">✗ 1 missing</td>
+                <td th:text="${@labels.stage(c.stage(), stagePlan)}">Applied</td>
+            </tr>
+        </table>
+        <p class="pager" th:if="${pageCount > 1}">
+            <a th:if="${page > 1}" th:href="@{/goals/{id}(id=${goalId},page=${page - 1},view='list')} + '#candidates'">← Previous</a>
+            <span th:text="|${offset + 1}–${offset + ranked.size()} of ${total}|">1–20 of 57</span>
+            <a th:if="${page < pageCount}" th:href="@{/goals/{id}(id=${goalId},page=${page + 1},view='list')} + '#candidates'">Next →</a>
+        </p>
+        <p class="muted" th:if="${reading}">The AI is reading resumes…</p>
+    </div>
+    <script>
+        // While any resume is being read, refresh only the candidate list every 2 seconds.
+        // Reloading the whole page would lose a file the recruiter is choosing.
+        (function poll() {
+            const list = document.getElementById('candidate-list');
+            if (!list || list.dataset.reading !== 'true') {
+                return;
+            }
+            setTimeout(async () => {
+                try {
+                    const response = await fetch(list.dataset.refreshUrl);
+                    if (response.ok) {
+                        list.outerHTML = await response.text();
+                    }
+                } finally {
+                    poll();
+                }
+            }, 2000);
+        })();
+    </script>
+</section>
+
+<!-- Fragments used above. The wrapper never renders by itself; th:replace picks the fragments out. -->
+<th:block th:if="${false}">
+<!-- Read-only interview spec: who the AI plays, the parts and the skills. -->
+<th:block th:fragment="specSummary(spec)">
+    <p><b th:text="${spec.title() ?: 'Role-play'}">Sales role-play</b>
+        <span th:if="${spec.personaName() != null}" th:text="|· the AI plays ${spec.personaName()} (${spec.personaRole()})|">· Meera</span></p>
+    <details>
+        <summary class="muted">Scenario and parts</summary>
+        <p class="muted" th:text="${spec.scenario()}">scenario</p>
+        <p><b>Candidate is told:</b> <span th:text="${spec.candidateBrief()}">brief</span></p>
+        <p><b>Opening line:</b> <span th:text="${spec.opening()}">opening</span></p>
+        <table>
+            <tr><th>Part</th><th>What happens</th><th>Fallback line</th></tr>
+            <tr th:each="part : ${parts}">
+                <td th:text="${part}">EXPLORE</td>
+                <td th:text="${spec.stageGoals().get(part)}">goal</td>
+                <td class="muted" th:text="${spec.fallbacks().get(part)}">fallback</td>
+            </tr>
+        </table>
+    </details>
+    <div th:replace="~{goals/view :: specSkills(${spec})}"></div>
+</th:block>
+<th:block th:fragment="specSkills(spec)">
+    <table data-testid="spec-skills">
+        <tr><th>Skill scored</th><th>Importance</th><th>Tested in</th><th>From criterion</th></tr>
+        <tr th:each="s : ${spec.skills()}">
+            <td><span th:text="${s.name()}">skill</span>
+                <div class="muted" th:text="${s.description()}">description</div></td>
+            <td th:text="${s.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
+            <td th:text="${s.testedIn() != null} ? ${s.testedIn()} : 'whole call'">EXPLORE</td>
+            <td class="muted" th:text="${s.fromCriterion()} ?: 'interview only'">criterion</td>
+        </tr>
+    </table>
+</th:block>
+</th:block>
+</main>
+</body>
+</html>

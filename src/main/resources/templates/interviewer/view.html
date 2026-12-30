@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your interview rounds</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<th:block th:with="me=${page.interviewer()}">
+<h1>Your interview rounds</h1>
+<p><b th:text="${me.name()}">Kavya Menon</b>, <span th:text="${me.role()}">Sales manager</span>
+    <span class="muted" th:text="|(${me.department() ?: ''} · ${me.team() ?: ''})|">(Sales · SMB sales)</span></p>
+<p class="muted">Your interviews: upcoming ones, earliest first, and completed ones. Pick one to read the resume before the interview. Afterwards, send your
+    verdict, with notes and the transcript if you have one: the AI then writes a short summary for the recruiter.
+    Your verdict is yours; the AI never sets it. This page is private: do not share its link.</p>
+
+<nav class="view-toggle" data-testid="schedule-tabs">
+    <a th:href="@{/interviewer/{t}(t=${token},tab='upcoming')}" data-testid="tab-upcoming"
+       th:classappend="${tab == 'UPCOMING'} ? 'active'" th:text="|Upcoming (${page.upcoming().size()})|">Upcoming (2)</a>
+    <a th:href="@{/interviewer/{t}(t=${token},tab='completed')}" data-testid="tab-completed"
+       th:classappend="${tab == 'COMPLETED'} ? 'active'" th:text="|Completed (${page.completed().size()})|">Completed (1)</a>
+</nav>
+
+<p th:if="${items.isEmpty()}" data-testid="no-rounds"
+   th:text="${tab == 'UPCOMING'} ? 'No upcoming interviews.' : 'No completed interviews yet.'">No upcoming interviews.</p>
+
+<!-- The list: one row per interview; a click opens its details below (?c=<id>, no script needed). -->
+<table th:unless="${items.isEmpty()}" class="schedule" data-testid="schedule-list">
+    <tr><th>When</th><th>Candidate</th><th>Round</th><th>Your verdict</th></tr>
+    <tr th:each="item : ${items}" data-testid="schedule-row"
+        th:attr="data-candidate=${item.candidate().id()}"
+        th:classappend="${item.equals(selected)} ? 'selected'">
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()},b=${item.inRound() ? null : item.bookingId()})} + '#detail'"
+               th:text="${item.timeOrStatus()}">Mon 22 Dec, 10:00 IST</a></td>
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()},b=${item.inRound() ? null : item.bookingId()})} + '#detail'"
+               th:text="${item.candidate().name()}">Aditya Joshi</a></td>
+        <td th:text="|${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">2: Deal review</td>
+        <td th:text="${item.sent() != null} ? |Sent: ${item.sent().verdict().label()}|
+                     : (${item.inRound()} ? (${tab == 'COMPLETED'} ? 'To send' : '-') : 'Closed')">To send</td>
+    </tr>
+</table>
+
+<!-- The details of the one picked (the first by default). -->
+<div id="detail"></div>
+<section th:if="${selected != null}" th:with="item=${selected}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
+         data-testid="interviewer-round"
+         th:attr="data-candidate=${item.candidate().id()},data-in-round=${item.inRound()}">
+    <th:block th:with="c=${item.candidate()}">
+    <h2><span th:text="${c.name()}">Aditya Joshi</span>
+        <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
+    <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
+    <p data-testid="interview-time" th:attr="data-booked=${item.when() != null}"
+       th:text="${item.when() != null} ? |${item.held() ? 'Held' : 'Booked'}: ${item.when()}| : ${item.notBooked().detail()}">Booked</p>
+    <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">This interview is closed: the candidate has
+        moved since. No verdict can be sent here, and their resume is no longer shown.</p>
+    <details th:if="${item.inRound()}" class="audit" data-testid="interviewer-resume" open><summary>Resume</summary>
+        <pre class="transcript" th:text="${c.resumeText() ?: 'No resume text.'}">resume</pre></details>
+
+    <div th:if="${item.sent() != null}" data-testid="feedback-sent" th:with="f=${item.sent()}">
+        <p><b>Sent</b> <span class="muted" th:text="|(${@labels.time(f.createdAt())})|">(19 Dec)</span>:
+            <span class="badge" th:classappend="${f.verdict().name() == 'STRONG_HIRE'} ? 'approved' : (${f.verdict().name() == 'NO_HIRE'} ? 'failed' : 'pending')"
+                  th:text="${f.verdict().label()}">Strong hire</span>
+            <span th:if="${f.feedback() != null}" th:text="${f.feedback()}">notes</span></p>
+        <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'SUMMARIZING'}">The AI is summarizing your transcript…</p>
+        <div th:if="${f.summary() != null}" data-testid="interviewer-summary">
+            <p><span class="badge">AI-written summary</span> <span th:text="${f.summary().summary()}">summary</span></p>
+        </div>
+    </div>
+
+    <!-- Once a verdict is sent, one "Change verdict" button opens the form. It is open on arrival only when no verdict
+         has been sent yet, or after an error. -->
+    <details th:if="${item.inRound()}" class="change-verdict" data-testid="verdict-form"
+             th:attr="open=${item.sent() == null or problemsFor == c.id()} ? 'open' : null">
+    <summary data-testid="change-verdict">Change verdict</summary>
+    <form method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
+        <input type="hidden" name="candidateId" th:value="${c.id()}">
+        <input type="hidden" name="round" th:value="${item.stage().name()}">
+        <ul class="problems" th:if="${problemsFor == c.id()}">
+            <li th:each="p : ${problems}" th:text="${p}">problem</li>
+        </ul>
+        <p><b th:text="${item.sent() == null} ? 'Your verdict' : 'Your new verdict'">Your verdict</b><br>
+            <label th:each="v : ${verdicts}"><input type="radio" name="verdict" th:value="${v.name()}" required
+                   th:attr="data-testid=|verdict-${v.name()}|"> <span th:text="${v.label()}">Strong hire</span></label></p>
+        <label>Notes (optional)
+            <textarea name="notes" rows="3" maxlength="4000" data-testid="interviewer-notes"></textarea></label>
+        <label>Transcript (optional; the AI summarizes it for the recruiter)
+            <textarea name="transcript" rows="6" maxlength="20000" data-testid="interviewer-transcript"></textarea></label>
+        <button class="primary" data-testid="send-verdict">Send to the recruiter</button>
+    </form>
+    </details>
+    </th:block>
+</section>
+</th:block>
+</body>
+</html>

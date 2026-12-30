@@ -1,0 +1,48 @@
+{
+  "product": "HireLine",
+  "commands": {
+    "test": "mvn -B -ntp test",
+    "browserTest": "mvn -B -ntp -Pe2e test"
+  },
+  "ownerApproval": {
+    "everyChange": true,
+    "extraPaths": [
+      "^src/main/java/com/hireline/(adapter|app|core)/email/",
+      "^src/main/java/com/hireline/(adapter|app|core)/llm/",
+      "^src/main/resources/application[^/]*\\.ya?ml$",
+      "^docker-compose\\.yml$",
+      "^\\.env\\.example$"
+    ]
+  },
+  "builder": {
+    "expert": "A principal Java engineer who has run large Spring and Postgres systems in production.",
+    "checklist": [
+      "A test fails without the change and passes with it.",
+      "The change is the smallest one that meets every \"Done when\".",
+      "core/ stays free of Spring, the database and HTTP.",
+      "A double click, a retry or two requests at once give the same correct result.",
+      "No query runs once per row when one query can load them all.",
+      "No name, email, resume text or token goes into a log."
+    ]
+  },
+  "reviews": [
+    {
+      "name": "Code review",
+      "expert": "A staff engineer who hunts for bugs and security holes and has seen small changes cause big outages.",
+      "model": "opus",
+      "effort": "xhigh",
+      "maxTurns": 60,
+      "checklist": [
+        "Every \"Done when\" in the ticket is met, and a test proves each one. A missing test is blocking.",
+        "Wrong results at the edges: empty, one, many, null, repeated, out of order.",
+        "Two things happening at the same time: lost updates, double sends, locks held too long.",
+        "A page or action that skips an access or token check.",
+        "Secrets or personal data in logs, errors or test files.",
+        "Text from a candidate, a resume or a manager treated as an instruction to the AI.",
+        "Any reject or offer made without a person.",
+        "A test that was removed, skipped or made weaker.",
+        "Changes the ticket did not ask for."
+      ]
+    }
+  ]
+}

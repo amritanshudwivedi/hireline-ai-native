@@ -1,0 +1,35 @@
+{
+  "scripted": [
+    {
+      "when": "\"history\":[]",
+      "response": {
+        "calls": [ { "tool": "list_candidates", "stage": "finalists", "limit": 5 } ]
+      }
+    },
+    {
+      "when": "\"manager_message\":\"shortlist",
+      "response": {
+        "calls": [
+          { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
+          { "tool": "reply", "text": "You asked to shortlist: the top-ranked finalist is C1." }
+        ]
+      }
+    },
+    {
+      "when": "\"manager_message\":\"Shortlist",
+      "response": {
+        "calls": [
+          { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
+          { "tool": "reply", "text": "You asked to shortlist the top-ranked finalist: that is C1." }
+        ]
+      }
+    },
+    {
+      "response": {
+        "calls": [
+          { "tool": "reply", "text": "These are the finalists you can decide on, best first. Ask me about anyone, or tell me which finalist to shortlist for an offer or pass on." }
+        ]
+      }
+    }
+  ]
+}

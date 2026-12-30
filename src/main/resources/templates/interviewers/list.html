@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HireLine · Interviewers</title>
+    <link rel="stylesheet" href="/app.css">
+    <script th:src="@{/copy.js}" src="/copy.js"></script>
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('interviewers')}"></nav>
+<main>
+<h1>Interviewers</h1>
+<p class="next">Next: pick someone under Schedule to see their interviews, or copy their link to send it yourself.</p>
+<p class="muted">Each interviewer has a private page where they see the candidates in their rounds and send their
+    verdict. They get the link by email when a candidate books a time with them.</p>
+<table>
+    <tr><th>Interviewer</th><th>Email</th><th>Next 7 days</th><th>Their page</th></tr>
+    <tr th:each="row : ${rows}" th:with="i=${row.interviewer()}" th:classappend="${!i.active()} ? 'muted'" data-testid="interviewer-row">
+        <td><b th:text="${i.name()}">Kavya Menon</b>
+            <div class="muted" th:text="|${i.role()} · ${i.department() ?: '-'} · ${i.team() ?: '-'}|">Sales manager · Sales · SMB sales</div></td>
+        <td th:text="${i.email() ?: '-'}">kavya.menon@example.com</td>
+        <td th:text="${i.active()} ? |${row.upcoming()} booked| : 'inactive'">2 booked</td>
+        <td><input type="hidden" th:value="${row.link()}" data-testid="interviewer-page-link">
+            <button type="button" class="secondary small"
+                    onclick="copyLink(this)">Copy link</button>
+            <a th:href="${row.link()}" target="_blank">Open</a></td>
+    </tr>
+</table>
+
+<!-- One interviewer's schedule, read-only: their verdict and notes come from their own page. -->
+<h2 id="schedule">Schedule</h2>
+<form method="get" action="/interviewers#schedule" data-testid="schedule-picker">
+    <label>Interviewer
+        <select name="interviewer" data-testid="interviewer-select" onchange="this.form.submit()">
+            <option value="" th:selected="${selected == null}">Choose an interviewer</option>
+            <option th:each="row : ${rows}" th:with="i=${row.interviewer()}" th:value="${i.id()}"
+                    th:selected="${selected == i.id()}"
+                    th:text="|${i.name()}, ${i.role()}${i.active() ? '' : ' (inactive)'}|">Kavya Menon, Sales manager</option>
+        </select></label>
+    <noscript><button class="secondary">Show</button></noscript>
+</form>
+
+<th:block th:if="${schedule != null}">
+<p class="view-toggle" data-testid="schedule-tabs">
+    <a th:href="@{/interviewers(interviewer=${selected},tab='upcoming')} + '#schedule'" data-testid="tab-upcoming"
+       th:classappend="${tab == 'UPCOMING'} ? 'active'" th:text="|Upcoming (${schedule.upcoming().size()})|">Upcoming (2)</a>
+    <a th:href="@{/interviewers(interviewer=${selected},tab='completed')} + '#schedule'" data-testid="tab-completed"
+       th:classappend="${tab == 'COMPLETED'} ? 'active'" th:text="|Completed (${schedule.completed().size()})|">Completed (1)</a>
+</p>
+<p th:if="${items.isEmpty()}" class="muted" data-testid="no-interviews"
+   th:text="${tab == 'UPCOMING'} ? 'No upcoming interviews.' : 'No completed interviews yet.'">No upcoming interviews.</p>
+<table th:unless="${items.isEmpty()}">
+    <tr><th>When (IST)</th><th>Candidate</th><th>Round</th><th>Interviewer's verdict</th></tr>
+    <tr th:each="item : ${items}" data-testid="schedule-row" th:attr="data-candidate=${item.candidate().id()}">
+        <td th:text="${item.timeOrStatus()}">Mon 22 Dec, 10:00</td>
+        <td><a th:href="@{/candidates/{id}(id=${item.candidate().id()})}" th:text="${item.candidate().name()}">Aditya Joshi</a>
+            <span class="muted" th:unless="${item.inRound()}">(has moved since)</span></td>
+        <td th:text="|${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">2: Manager interview</td>
+        <td data-testid="schedule-feedback" th:text="${item.sent() != null} ? ${item.sent().verdict().label()}
+                     : (${item.feedbackIn()} ? 'Feedback in (entered by the recruiter)'
+                     : (${tab == 'COMPLETED'} ? 'Waiting for feedback' : '-'))">Strong hire</td>
+    </tr>
+</table>
+</th:block>
+</main>
+</body>
+</html>

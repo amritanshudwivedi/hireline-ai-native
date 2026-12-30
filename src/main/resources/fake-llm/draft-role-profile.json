@@ -1,0 +1,431 @@
+{
+  "scripted": [
+    {
+      "when": "backend engineer",
+      "response": {
+        "role": "Senior Backend Engineer",
+        "target_hires": 2,
+        "deadline": null,
+        "criteria": [
+          {
+            "name": "Payments or fintech backend experience",
+            "importance": "MUST",
+            "weight": 9,
+            "reason": "The team owns payment flows."
+          },
+          {
+            "name": "Distributed systems design",
+            "importance": "MUST",
+            "weight": 8,
+            "reason": "Services must stay correct under retries and failures."
+          },
+          {
+            "name": "Java or Kotlin in production",
+            "importance": "MUST",
+            "weight": 7,
+            "reason": "The stack is on the JVM."
+          },
+          {
+            "name": "Mentoring other engineers",
+            "importance": "NICE",
+            "weight": 5,
+            "reason": "Senior role with juniors on the team."
+          }
+        ],
+        "round_plan": [
+          {
+            "name": "AI role-play",
+            "owner": "AI",
+            "owner_role": null,
+            "checks": ""
+          },
+          {
+            "name": "System design",
+            "owner": "HUMAN",
+            "owner_role": "Staff engineer",
+            "checks": "Designs a payment service end to end."
+          },
+          {
+            "name": "Team fit",
+            "owner": "HUMAN",
+            "owner_role": "Engineering manager",
+            "checks": "How they work with product and juniors."
+          }
+        ],
+        "interview_spec": {
+          "title": "Incident call role-play",
+          "persona_name": "Priya",
+          "persona_role": "engineering lead",
+          "scenario": "You are Priya Nair, engineering lead for payments at Coinlane, a 300-person fintech. Last night some customers were charged twice when the card network timed out and the checkout service retried. You are calm but under pressure from support, and you want the new senior engineer's view before the morning review.",
+          "candidate_brief": "You are a senior backend engineer who just joined Coinlane. Priya, your engineering lead, has asked for a quick chat about last night's duplicate-charge incident. Find out what happened, propose a fix, and handle her concerns. Write as you would speak on a call.",
+          "opening": "Hi, Priya here. Thanks for jumping on. You saw the duplicate-charge reports from last night?",
+          "parts": {
+            "explore": {
+              "goal": "Answer questions about the incident honestly and briefly: retries after a timeout, no record of which requests already succeeded. Share details only if asked.",
+              "fallback": "Sorry, what else would you want to know about how the retries work today?"
+            },
+            "challenge_1": {
+              "goal": "Push back: a full fix sounds slow, and support wants something today. Ask why not just turn retries off.",
+              "fallback": "Honestly, why don't we just switch the retries off today?"
+            },
+            "challenge_2": {
+              "goal": "Push back again: the payments team is small and stretched. Ask how this lands without slowing other work.",
+              "fallback": "My team is stretched. How do we do this without stopping everything else?"
+            },
+            "close": {
+              "goal": "React to the proposed next step. If it is concrete, agree; if not, say you will think about it.",
+              "fallback": "Okay. What should we do first?"
+            }
+          },
+          "skills": [
+            {
+              "name": "Problem diagnosis",
+              "importance": "MUST",
+              "description": "Asks focused questions to find the cause before proposing a fix.",
+              "tested_in": "explore",
+              "from_criterion": "Distributed systems design"
+            },
+            {
+              "name": "Safe fix under pressure",
+              "importance": "MUST",
+              "description": "Proposes a fix that is safe with retries, such as idempotency, and explains trade-offs.",
+              "tested_in": "challenge_1",
+              "from_criterion": "Payments or fintech backend experience"
+            },
+            {
+              "name": "Pragmatic planning",
+              "importance": "NICE",
+              "description": "Breaks the work into steps the team can take now and later.",
+              "tested_in": "challenge_2",
+              "from_criterion": "Mentoring other engineers"
+            },
+            {
+              "name": "Clear communication",
+              "importance": "NICE",
+              "description": "Explains technical points in plain words and checks understanding.",
+              "tested_in": "whole_call",
+              "from_criterion": "interview_only"
+            }
+          ]
+        },
+        "assumptions": [
+          "I assumed a senior backend role on a payments team."
+        ],
+        "job_description": {
+          "summary": "Join our engineering team to build and run the backend services our product depends on.",
+          "responsibilities": [
+            "Design and build backend services",
+            "Review code and improve reliability",
+            "Work with product on what to build next"
+          ],
+          "looking_for": [
+            "Experience building backend services",
+            "Experience with databases and APIs",
+            "Clear written communication"
+          ]
+        }
+      }
+    },
+    {
+      "when": "Interview rounds wanted: 4",
+      "response": {
+        "role": "Sales Development Representative",
+        "target_hires": 20,
+        "deadline": "2027-03-31",
+        "criteria": [
+          {
+            "name": "B2B sales experience",
+            "importance": "MUST",
+            "weight": 9,
+            "reason": "SDRs must handle business buyers from day one."
+          },
+          {
+            "name": "Outbound prospecting (cold calls, cold email)",
+            "importance": "MUST",
+            "weight": 8,
+            "reason": "The role is mostly generating new pipeline."
+          },
+          {
+            "name": "Full-cycle sales (closing deals)",
+            "importance": "MUST",
+            "weight": 7,
+            "reason": "SDRs here also close small deals, not only book meetings."
+          },
+          {
+            "name": "Track record against a quota",
+            "importance": "NICE",
+            "weight": 7,
+            "reason": "Shows they can work to targets."
+          },
+          {
+            "name": "SaaS product knowledge",
+            "importance": "NICE",
+            "weight": 5,
+            "reason": "Shortens ramp-up on our product."
+          },
+          {
+            "name": "CRM tools (Salesforce, HubSpot)",
+            "importance": "NICE",
+            "weight": 4,
+            "reason": "Pipeline is tracked in a CRM."
+          }
+        ],
+        "assumptions": [
+          "Read 'SDRs' as entry-level inside sales, not field sales.",
+          "No region given, so no location criterion.",
+          "Read 'end of March' as 2027-03-31."
+        ],
+        "round_plan": [
+          {
+            "name": "AI sales role-play",
+            "owner": "AI",
+            "owner_role": null,
+            "checks": "Sales conversation basics"
+          },
+          {
+            "name": "Deal review",
+            "owner": "HUMAN",
+            "owner_role": "Sales manager",
+            "checks": "Runs a mock deal end to end: qualifying, a short demo, and a tough negotiation."
+          },
+          {
+            "name": "Final round",
+            "owner": "HUMAN",
+            "owner_role": "Regional head",
+            "checks": "Judgement about a real territory and pipeline, motivation, and the hiring decision."
+          },
+          {
+            "name": "Culture fit",
+            "owner": "HUMAN",
+            "owner_role": "HR business partner",
+            "checks": "Team values, working style, and expectations on pay and joining date."
+          }
+        ],
+        "interview_spec": {
+          "title": "Sales role-play",
+          "persona_name": "Meera",
+          "persona_role": "customer",
+          "scenario": "You are Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company in Pune. Your 40 sales reps log calls and follow-ups in spreadsheets, and deals slip because follow-ups are missed. You agreed to a 20-minute call with a salesperson from PipeSure, a CRM for sales teams. You are polite, busy and a little sceptical. Budget is tight this year, and IT has a rollout freeze until next quarter.",
+          "candidate_brief": "You sell PipeSure, a CRM that helps sales teams track deals and follow-ups. You are on a 20-minute first call with Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company. Find out what she needs, handle her concerns, and agree a next step. Write as you would speak on the call.",
+          "opening": "Hi, Meera here. I have about 20 minutes. My team said you wanted to show me something for our sales reps. What is it?",
+          "parts": {
+            "explore": {
+              "goal": "Answer the salesperson's questions honestly but briefly. Share a pain (missed follow-ups, no view of the pipeline) only if they ask about your situation. If they pitch without asking anything, say you are not sure it fits your team.",
+              "fallback": "Sorry, could you say a bit more about how this would work for a team like mine?"
+            },
+            "challenge_1": {
+              "goal": "Raise a price objection: it sounds expensive compared to spreadsheets, and budget is tight this year. Ask why it is worth it.",
+              "fallback": "Honestly, this sounds expensive compared to our spreadsheets, and budget is tight this year. Why is it worth it?"
+            },
+            "challenge_2": {
+              "goal": "Raise a timing objection: IT has a rollout freeze until next quarter. Ask why you should not just wait.",
+              "fallback": "IT has a rollout freeze until next quarter. Why shouldn't we just wait?"
+            },
+            "close": {
+              "goal": "React to what the salesperson proposes. If they suggest a clear next step with a time, agree to it. If not, say you will think about it and wrap up.",
+              "fallback": "Okay. What would you suggest as a next step?"
+            }
+          },
+          "skills": [
+            {
+              "name": "Discovery questions",
+              "importance": "MUST",
+              "description": "Asks open questions to understand the buyer's situation, pain and goals before pitching.",
+              "tested_in": "opening",
+              "from_criterion": "Outbound prospecting (cold calls, cold email)"
+            },
+            {
+              "name": "Objection handling",
+              "importance": "MUST",
+              "description": "Acknowledges the price and timing objections and answers them with reasons tied to the buyer's needs.",
+              "tested_in": "challenge_1",
+              "from_criterion": "B2B sales experience"
+            },
+            {
+              "name": "Value articulation",
+              "importance": "NICE",
+              "description": "Connects what the product does to the buyer's specific problem and outcomes.",
+              "tested_in": "challenge_1",
+              "from_criterion": "SaaS product knowledge"
+            },
+            {
+              "name": "Clarity of communication",
+              "importance": "MUST",
+              "description": "Clear, concise, easy to follow; checks understanding.",
+              "tested_in": "whole_call",
+              "from_criterion": "interview_only"
+            },
+            {
+              "name": "Asking for next steps",
+              "importance": "NICE",
+              "description": "Proposes a concrete next step with a time and the right people.",
+              "tested_in": "close",
+              "from_criterion": "Track record against a quota"
+            }
+          ]
+        },
+        "job_description": {
+          "summary": "Join our sales team to open new conversations with businesses that need our product. You will qualify interest, book meetings for our account executives, and learn a repeatable B2B sales process.",
+          "responsibilities": [
+            "Research target accounts and reach out by phone and email",
+            "Qualify interest with discovery questions",
+            "Book meetings for account executives",
+            "Keep the CRM up to date"
+          ],
+          "looking_for": [
+            "Experience in B2B sales or business development",
+            "Comfort with outbound calls and objections",
+            "Clear, structured communication"
+          ]
+        }
+      }
+    },
+    {
+      "response": {
+        "role": "Sales Development Representative",
+        "target_hires": 20,
+        "deadline": "2027-03-31",
+        "criteria": [
+          {
+            "name": "B2B sales experience",
+            "importance": "MUST",
+            "weight": 9,
+            "reason": "SDRs must handle business buyers from day one."
+          },
+          {
+            "name": "Outbound prospecting (cold calls, cold email)",
+            "importance": "MUST",
+            "weight": 8,
+            "reason": "The role is mostly generating new pipeline."
+          },
+          {
+            "name": "Full-cycle sales (closing deals)",
+            "importance": "MUST",
+            "weight": 7,
+            "reason": "SDRs here also close small deals, not only book meetings."
+          },
+          {
+            "name": "Track record against a quota",
+            "importance": "NICE",
+            "weight": 7,
+            "reason": "Shows they can work to targets."
+          },
+          {
+            "name": "SaaS product knowledge",
+            "importance": "NICE",
+            "weight": 5,
+            "reason": "Shortens ramp-up on our product."
+          },
+          {
+            "name": "CRM tools (Salesforce, HubSpot)",
+            "importance": "NICE",
+            "weight": 4,
+            "reason": "Pipeline is tracked in a CRM."
+          }
+        ],
+        "assumptions": [
+          "Read 'SDRs' as entry-level inside sales, not field sales.",
+          "No region given, so no location criterion.",
+          "Read 'end of March' as 2027-03-31."
+        ],
+        "round_plan": [
+          {
+            "name": "AI sales role-play",
+            "owner": "AI",
+            "owner_role": null,
+            "checks": "Sales conversation basics"
+          },
+          {
+            "name": "Deal review",
+            "owner": "HUMAN",
+            "owner_role": "Sales manager",
+            "checks": "Runs a mock deal end to end: qualifying, a short demo, and a tough negotiation."
+          },
+          {
+            "name": "Final round",
+            "owner": "HUMAN",
+            "owner_role": "Regional head",
+            "checks": "Judgement about a real territory and pipeline, motivation, and the hiring decision."
+          }
+        ],
+        "interview_spec": {
+          "title": "Sales role-play",
+          "persona_name": "Meera",
+          "persona_role": "customer",
+          "scenario": "You are Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company in Pune. Your 40 sales reps log calls and follow-ups in spreadsheets, and deals slip because follow-ups are missed. You agreed to a 20-minute call with a salesperson from PipeSure, a CRM for sales teams. You are polite, busy and a little sceptical. Budget is tight this year, and IT has a rollout freeze until next quarter.",
+          "candidate_brief": "You sell PipeSure, a CRM that helps sales teams track deals and follow-ups. You are on a 20-minute first call with Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company. Find out what she needs, handle her concerns, and agree a next step. Write as you would speak on the call.",
+          "opening": "Hi, Meera here. I have about 20 minutes. My team said you wanted to show me something for our sales reps. What is it?",
+          "parts": {
+            "explore": {
+              "goal": "Answer the salesperson's questions honestly but briefly. Share a pain (missed follow-ups, no view of the pipeline) only if they ask about your situation. If they pitch without asking anything, say you are not sure it fits your team.",
+              "fallback": "Sorry, could you say a bit more about how this would work for a team like mine?"
+            },
+            "challenge_1": {
+              "goal": "Raise a price objection: it sounds expensive compared to spreadsheets, and budget is tight this year. Ask why it is worth it.",
+              "fallback": "Honestly, this sounds expensive compared to our spreadsheets, and budget is tight this year. Why is it worth it?"
+            },
+            "challenge_2": {
+              "goal": "Raise a timing objection: IT has a rollout freeze until next quarter. Ask why you should not just wait.",
+              "fallback": "IT has a rollout freeze until next quarter. Why shouldn't we just wait?"
+            },
+            "close": {
+              "goal": "React to what the salesperson proposes. If they suggest a clear next step with a time, agree to it. If not, say you will think about it and wrap up.",
+              "fallback": "Okay. What would you suggest as a next step?"
+            }
+          },
+          "skills": [
+            {
+              "name": "Discovery questions",
+              "importance": "MUST",
+              "description": "Asks open questions to understand the buyer's situation, pain and goals before pitching.",
+              "tested_in": "opening",
+              "from_criterion": "Outbound prospecting (cold calls, cold email)"
+            },
+            {
+              "name": "Objection handling",
+              "importance": "MUST",
+              "description": "Acknowledges the price and timing objections and answers them with reasons tied to the buyer's needs.",
+              "tested_in": "challenge_1",
+              "from_criterion": "B2B sales experience"
+            },
+            {
+              "name": "Value articulation",
+              "importance": "NICE",
+              "description": "Connects what the product does to the buyer's specific problem and outcomes.",
+              "tested_in": "challenge_1",
+              "from_criterion": "SaaS product knowledge"
+            },
+            {
+              "name": "Clarity of communication",
+              "importance": "MUST",
+              "description": "Clear, concise, easy to follow; checks understanding.",
+              "tested_in": "whole_call",
+              "from_criterion": "interview_only"
+            },
+            {
+              "name": "Asking for next steps",
+              "importance": "NICE",
+              "description": "Proposes a concrete next step with a time and the right people.",
+              "tested_in": "close",
+              "from_criterion": "Track record against a quota"
+            }
+          ]
+        },
+        "job_description": {
+          "summary": "Join our sales team to open new conversations with businesses that need our product. You will qualify interest, book meetings for our account executives, and learn a repeatable B2B sales process.",
+          "responsibilities": [
+            "Research target accounts and reach out by phone and email",
+            "Qualify interest with discovery questions",
+            "Book meetings for account executives",
+            "Keep the CRM up to date"
+          ],
+          "looking_for": [
+            "Experience in B2B sales or business development",
+            "Comfort with outbound calls and objections",
+            "Clear, structured communication"
+          ]
+        }
+      }
+    }
+  ]
+}

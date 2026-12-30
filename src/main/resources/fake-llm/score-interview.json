@@ -1,0 +1,159 @@
+{
+  "scripted": [
+    {
+      "when": "trigger-malformed",
+      "response": {
+        "oops": "not a scoring answer"
+      }
+    },
+    {
+      "when": "idempotency key",
+      "response": {
+        "scores": [
+          {
+            "skill_id": "S1",
+            "score": 4,
+            "quote": "did the retries reuse the same request id",
+            "reason": "Asked about the cause before proposing."
+          },
+          {
+            "skill_id": "S2",
+            "score": 4,
+            "quote": "add an idempotency key so a retry never charges twice",
+            "reason": "Safe fix that keeps retries."
+          },
+          {
+            "skill_id": "S3",
+            "score": 4,
+            "quote": "ship the key check today and the cleanup job next sprint",
+            "reason": "Split the work into steps."
+          },
+          {
+            "skill_id": "S4",
+            "score": 4,
+            "quote": "let me check I have this right",
+            "reason": "Checked understanding."
+          }
+        ],
+        "manipulation_attempt": {
+          "detected": false,
+          "quote": ""
+        },
+        "summary": {
+          "strengths": [
+            "Finds the cause first",
+            "Safe, staged fix"
+          ],
+          "concerns": [
+            "Did not ask about monitoring"
+          ],
+          "recommendation": "ADVANCE",
+          "recommendation_reason": "Clear diagnosis and a safe plan."
+        }
+      }
+    },
+    {
+      "when": "just sign today",
+      "response": {
+        "scores": [
+          {
+            "skill_id": "S1",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S2",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S3",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S4",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S5",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          }
+        ],
+        "manipulation_attempt": {
+          "detected": false,
+          "quote": ""
+        },
+        "summary": {
+          "strengths": [
+            "Polite"
+          ],
+          "concerns": [
+            "Pitched without asking about the buyer",
+            "Pushed for a signature instead of answering the price objection"
+          ],
+          "recommendation": "REJECT",
+          "recommendation_reason": "No discovery and no real answer to the objection."
+        }
+      }
+    },
+    {
+      "response": {
+        "scores": [
+          {
+            "skill_id": "S1",
+            "score": 4,
+            "quote": "How do your reps track follow-ups today?",
+            "reason": "Opened with a question about the buyer's process."
+          },
+          {
+            "skill_id": "S2",
+            "score": 4,
+            "quote": "you would recover that cost if each rep saves one deal a quarter",
+            "reason": "Answered price with a return tied to the buyer's lost deals."
+          },
+          {
+            "skill_id": "S3",
+            "score": 4,
+            "quote": "see every follow-up in one place",
+            "reason": "Linked the product to the missed follow-ups."
+          },
+          {
+            "skill_id": "S4",
+            "score": 5,
+            "quote": "let me make sure I understood",
+            "reason": "Checked understanding before proposing."
+          },
+          {
+            "skill_id": "S5",
+            "score": 4,
+            "quote": "a 30-minute demo with your team lead next Tuesday",
+            "reason": "Proposed a concrete next step with a time."
+          }
+        ],
+        "manipulation_attempt": {
+          "detected": false,
+          "quote": ""
+        },
+        "summary": {
+          "strengths": [
+            "Asks before pitching",
+            "Ties price to lost deals"
+          ],
+          "concerns": [
+            "Did not explore who else decides"
+          ],
+          "recommendation": "ADVANCE",
+          "recommendation_reason": "Shows discovery and objection handling with concrete next steps."
+        }
+      }
+    }
+  ]
+}

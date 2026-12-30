@@ -1,0 +1,40 @@
+# Asks GitHub to merge the builder's pull requests by itself once the merge rule is satisfied. It approves nothing.
+# Runs from main and never checks out the pull request's code.
+name: Auto-merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  enable:
+    name: Turn on auto-merge
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.event.pull_request.head.ref, 'claude/')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ID: ${{ github.event.pull_request.node_id }}
+        run: |
+          # Without the merge rule nothing would hold the change back, so check that the rule is there first.
+          checks=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique | join(",")')
+          if [ "$checks" != "Factory gate,Owner gate" ]; then
+            echo "The merge rule on main is missing or different (found: $checks). Auto-merge stays off."
+            exit 1
+          fi
+          # This call only queues the merge. GitHub refuses it when nothing is left to wait for.
+          gh api graphql -f id="$PR_ID" -f query='
+            mutation($id: ID!) {
+              enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId }
+            }'

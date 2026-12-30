@@ -1,0 +1,162 @@
+# Runs on every pull request. The merge rule on main watches one job here, "Factory gate", so reviews can be added to
+# .factory/profile.json without touching the rule.
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The profile is read from main, never from the change being checked: a change can't loosen its own checks.
+  profile:
+    name: Read the product profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      test: ${{ steps.read.outputs.test }}
+      browser_test: ${{ steps.read.outputs.browser_test }}
+      reviews: ${{ steps.read.outputs.reviews }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: read
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          p = json.load(open('.factory/profile.json'))
+          test, browser, reviews = p['commands']['test'], p['commands']['browserTest'], p['reviews']
+          if not test.strip() or not browser.strip() or not any(r['name'] == 'Code review' for r in reviews):
+              sys.exit('The profile must keep the tests, the browser tests and the code review.')
+          print('test=' + json.dumps(test))
+          print('browser_test=' + json.dumps(browser))
+          print('reviews=' + json.dumps(reviews))
+          PY
+
+  tests:
+    name: Tests
+    needs: profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test the factory's own scripts
+        run: python3 -m unittest discover -s .github/scripts
+      - run: bash -euo pipefail -c "$COMMAND"
+        env:
+          COMMAND: ${{ fromJSON(needs.profile.outputs.test) }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+          retention-days: 7
+
+  browser-tests:
+    name: Browser tests
+    needs: profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: bash -euo pipefail -c "$COMMAND"
+        env:
+          COMMAND: ${{ fromJSON(needs.profile.outputs.browser_test) }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-reports
+          path: |
+            target/surefire-reports/
+            target/e2e/
+          retention-days: 7
+
+  review:
+    name: ${{ matrix.review.name }}
+    needs: profile
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        review: ${{ fromJSON(needs.profile.outputs.reviews) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Write the reviewer's instructions
+        id: prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW: ${{ toJSON(matrix.review) }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE:.github/scripts/review_prompt.py" > "$RUNNER_TEMP/review_prompt.py"
+          git show "$BASE:.github/scripts/review_verdict.py" > "$RUNNER_TEMP/review_verdict.py"
+          python3 "$RUNNER_TEMP/review_prompt.py" >> "$GITHUB_OUTPUT"
+      - name: Review
+        id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prompt.outputs.prompt }}
+          claude_args: |
+            --model ${{ matrix.review.model }}
+            --effort ${{ matrix.review.effort }}
+            --max-turns ${{ matrix.review.maxTurns }}
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["blocking","place","problem","how_to_see_it"],"properties":{"blocking":{"type":"boolean"},"place":{"type":"string"},"problem":{"type":"string"},"how_to_see_it":{"type":"string"}}}}}}'
+      # No answer counts as a fail.
+      - name: Verdict
+        if: always()
+        env:
+          ANSWER: ${{ steps.claude.outputs.structured_output }}
+        run: python3 "$RUNNER_TEMP/review_verdict.py"
+
+  gate:
+    name: Factory gate
+    if: always()
+    needs: [profile, tests, browser-tests, review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A skipped or cancelled job is not a pass. A run started by hand skips the review, so it fails here on purpose:
+      # it must never count as the check of a pull request.
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          [ "$RESULTS" = "success success success success" ]

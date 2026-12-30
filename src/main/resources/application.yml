@@ -1,0 +1,155 @@
+spring:
+  application:
+    name: hireline
+  config:
+    # Local settings and secrets live in a git-ignored .env file (see .env.example).
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hireline}
+    username: ${DB_USER:hireline}
+    password: ${DB_PASSWORD:hireline}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  # Candidate emails. Default: Mailpit from docker compose, which catches everything (http://localhost:8025).
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 50MB
+
+server:
+  servlet:
+    session:
+      # Keep session ids out of URLs (the upload message uses a flash attribute).
+      tracking-modes: cookie
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always
+  health:
+    # A mail outage must not mark the app unhealthy (and get it restarted): the outbox waits and
+    # retries, and each email shows its own status on the candidate page.
+    mail:
+      enabled: false
+
+hireline:
+  mail:
+    from: ${MAIL_FROM:HireLine <jobs@hireline.local>}
+    # Send every email to this one address instead of the candidate (demo and testing), with a +tag per
+    # candidate (you+c21@...), so each candidate's emails can be told apart in one inbox.
+    redirect-to: ${MAIL_REDIRECT_TO:}
+    # A real mail server (not localhost) is refused at startup unless redirect-to is set or this is true.
+    allow-real-recipients: ${MAIL_ALLOW_REAL_RECIPIENTS:false}
+    send-every: ${MAIL_SEND_EVERY:30s}
+    # Waits between attempts while the mail server is down or an email fails (about two days in all).
+    # After the last one the email is FAILED; a recruiter can send it again from the candidate page.
+    retry-delays: ${MAIL_RETRY_DELAYS:1m,5m,15m,1h,3h,6h,12h,24h}
+    # Stage emails wait so a wrong move can be caught: the email is cancelled by the next move,
+    # or by hand from the candidate page. The demo profile shortens both to 30 seconds.
+    next-round-delay: ${MAIL_NEXT_ROUND_DELAY:15m}
+    rejection-delay: ${MAIL_REJECTION_DELAY:24h}
+    # How long after applying the thank-you email goes out.
+    thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
+  # The AI interview. rubric-version is the built-in default spec, used when a role profile has none of its own.
+  # Code enforces these limits, whatever the AI or candidate does.
+  interview:
+    rubric-version: sales-role-play.v3
+    max-candidate-turns: ${INTERVIEW_MAX_TURNS:10}
+    max-duration: ${INTERVIEW_MAX_DURATION:20m}
+    link-valid-for: ${INTERVIEW_LINK_VALID_FOR:7d}
+    check-every: 60s
+  # The dashboard (Phase 6). Assumed pass rates are used for a step until it has min-decisions decisions
+  # of its own (passed or rejected there); the page says which rates are assumed. Minutes per item feed the
+  # "hours saved" estimate.
+  pipeline:
+    assumed-pass-rates:
+      SCREENING: 0.5
+      INVITE: 0.9
+      AI_INTERVIEW: 0.5
+      HUMAN_ROUND: 0.6
+      OFFER: 0.8
+    min-decisions: 10
+    bar-score: 70
+    minutes-per-resume: 6
+    minutes-per-interview: 30
+    # "Lower the bar" suggestions worth fewer expected hires than this are not offered (dashboard and agent).
+    min-suggestion-hires: 0.5
+  # Interview scheduling (step 8): interviewers' working time, from seeded availability (SeededSlotSource).
+  # One-hour slots on weekdays, from the next working day up to days-ahead days out. The booking link lasts
+  # as long as the interview invite (hireline.interview.link-valid-for).
+  scheduling:
+    zone: Asia/Kolkata
+    days-ahead: 14
+    day-start-hour: 10
+    day-end-hour: 18
+    lunch-hour: 13
+    # Self-service: the candidate can move a booked time from the same link until 24 hours before the
+    # interview, at most twice. A candidate who has not booked is reminded 2 days before the link expires and
+    # on its last day; booking or any move cancels the reminders.
+    changes-close-before: 24h
+    max-changes: 2
+    reminders-before-expiry: 2d, 1d
+  # Where a candidate's question the AI passed on is emailed (step 11). Made up by default: with MAIL_REDIRECT_TO set
+  # it goes to that inbox like every other email; locally Mailpit catches it.
+  recruiter-email: ${RECRUITER_EMAIL:recruiter@example.com}
+  log:
+    # For testing only: also log each request's values (names, emails and phone numbers masked; files as their size).
+    # Free text is logged as typed, so keep it off with real candidates (README, "Logs").
+    request-values: ${HIRELINE_LOG_REQUEST_VALUES:false}
+  # AI usage page: US dollars per million tokens, per model id as the provider reports it. A model with no entry is
+  # recorded without a cost (the page says so). Example prices: check your provider's price list and set your own.
+  # Keys with characters other than letters, digits and '-' go in brackets, e.g. "[gpt-4.1-mini]".
+  usage:
+    prices:
+      fake: { input-per-million: 0, output-per-million: 0 }
+      deepseek-chat: { input-per-million: 0.27, output-per-million: 1.10 }
+      deepseek-flash: { input-per-million: 0.27, output-per-million: 1.10 }
+      # The OpenAI fallback (from the OpenAI pricing page: input and output; cached-input rates are not used).
+      # A model id with a dot must be in [brackets], or Spring reads the dot as nesting and drops the price.
+      "[gpt-6.2-sol]": { input-per-million: 2.00, output-per-million: 10.00 }
+  # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+  # Uploaded resume files (git-ignored).
+  uploads-dir: ${UPLOADS_DIR:uploads}
+  llm:
+    # fake: canned JSON from classpath:fake-llm/, no network, no cost (default; tests always use it).
+    # openai-compatible: any OpenAI-format API. Defaults below point at DeepSeek.
+    provider: ${LLM_PROVIDER:fake}
+    base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+    model: ${LLM_MODEL:deepseek-flash}
+    api-key: ${LLM_API_KEY:}
+    max-tokens: ${LLM_MAX_TOKENS:4000}
+    connect-timeout: 5s
+    read-timeout: 120s
+    # Provider-specific request fields. DeepSeek: thinking mode off (faster and cheaper; not needed to
+    # extract JSON). Set LLM_EXTRA_BODY_JSON={} for providers that reject unknown fields, e.g. OpenAI.
+    extra-body-json: '${LLM_EXTRA_BODY_JSON:{"thinking":{"type":"disabled"}}}'
+    # A second provider, tried when the main one fails (an error, a timeout, or an answer our checks refuse after the
+    # retry). Off by default. openai-compatible with the defaults below is OpenAI: set LLM_FALLBACK_API_KEY and
+    # LLM_FALLBACK_MODEL. Its calls are recorded under its own model (AI usage); give it a price under usage.prices.
+    fallback:
+      provider: ${LLM_FALLBACK_PROVIDER:none}
+      base-url: ${LLM_FALLBACK_BASE_URL:https://api.openai.com/v1}
+      api-key: ${LLM_FALLBACK_API_KEY:}
+      model: ${LLM_FALLBACK_MODEL:}
+      max-tokens: ${LLM_FALLBACK_MAX_TOKENS:4000}
+      token-limit-field: ${LLM_FALLBACK_TOKEN_LIMIT_FIELD:max_completion_tokens}
+      # 0 for repeatable answers; empty for models that refuse it (OpenAI's reasoning models).
+      temperature: ${LLM_FALLBACK_TEMPERATURE:0}
+      extra-body-json: '${LLM_FALLBACK_EXTRA_BODY_JSON:{}}'

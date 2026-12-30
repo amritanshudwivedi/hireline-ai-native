@@ -1,0 +1,21 @@
+Subject: Next step: round {{roundNumber}} for {{role}}
+
+Hi {{name}},
+
+Good news: you have moved to round {{roundNumber}} of our process for the {{role}} role.
+
+Round {{roundNumber}}: {{roundName}}
+With: {{interviewerName}}, {{interviewerRole}}
+What it covers: {{checks}}
+
+Pick a time that suits you with {{interviewerName}}:
+{{bookingLink}}
+
+The link works until {{bookingExpires}}. Times are shown in Indian Standard Time (IST).
+
+Best regards,
+The hiring team
+
+--
+Questions about the job, the team or the interviews? Ask here: {{askLink}}
+Changed your mind? Withdraw and delete your data: {{deleteLink}}

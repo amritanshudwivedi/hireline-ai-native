@@ -1,0 +1,17 @@
+Subject: {{headline}} for round {{roundNumber}} ({{role}})
+
+Hi {{name}},
+
+You have not picked a time yet for round {{roundNumber}} ({{roundName}}) of our process for the {{role}} role, with {{interviewerName}}.
+
+Pick your time here:
+{{bookingLink}}
+
+The link works until {{bookingExpires}}; after that it no longer takes bookings. Times are shown in Indian Standard Time (IST).
+
+Best regards,
+The hiring team
+
+--
+Questions about the job, the team or the interviews? Ask here: {{askLink}}
+Changed your mind? Withdraw and delete your data: {{deleteLink}}

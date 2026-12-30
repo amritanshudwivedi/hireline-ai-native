@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HireLine · Dashboard</title>
+    <link rel="stylesheet" href="/app.css">
+    <!-- While the agent is looking, reload every 3 s (this page has no form to lose). Not a meta refresh: to the
+         same URL with #agent that is a jump within the page, not a reload. -->
+    <script th:if="${agentRun != null and agentRun.status().name() == 'RUNNING'}">setTimeout(() => location.reload(), 3000);</script>
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('dashboard')}"></nav>
+<main>
+<h1>Dashboard</h1>
+
+<form method="get" action="/dashboard" th:if="${goals.size() > 1}">
+    <label class="inline">Goal
+        <select name="goal" onchange="this.form.submit()" data-testid="dashboard-goal">
+            <option th:each="g : ${goals}" th:value="${g.id()}" th:selected="${g.id() == goalId}"
+                    th:text="${g.role() != null ? g.role() + ' (goal ' + g.id() + ')' : g.rawText()}">Goal</option>
+        </select>
+    </label>
+    <noscript><button class="secondary">Show</button></noscript>
+</form>
+
+<p class="next" th:text="${next}" data-testid="next">Next: …</p>
+<p class="problems" th:if="${problem}" th:text="${problem}" data-testid="dashboard-problem">problem</p>
+
+<th:block th:if="${f != null}" th:with="fc=${f.forecast()}">
+    <h2 th:text="${f.goal().role()}">Sales Development Representative</h2>
+
+    <section class="progress-box">
+        <p class="big"><span data-testid="hired" th:text="${fc.hired()}">3</span> of
+            <span data-testid="target" th:text="${fc.target()}">20</span> hired</p>
+        <div class="progress"><div th:style="'width:' + ${T(java.lang.Math).min(100, fc.hired() * 100 / fc.target())} + '%'"></div></div>
+        <p th:unless="${fc.steps().?[!measured()].isEmpty()}" data-testid="early-estimate"><strong
+           th:text="'Early estimate, based on assumed rates for ' + ${fc.steps().?[!measured()].size()} + ' of '
+                    + ${fc.steps().size()} + ' steps.'">Early estimate, based on assumed rates for 2 of 6 steps.</strong>
+            <span class="muted">They become measured once a step has enough decisions (see "How these are worked out").</span></p>
+        <!-- Whole people, with the parts spelled out (DashboardController.outlook); the maths is the forecast's. -->
+        <p data-testid="outlook"><span th:text="${outlook}">5 hired, about 4–5 more expected from people already in the
+            pipeline, so about 11 short of 20</span><th:block th:if="${deadline}"> by <span th:text="${deadline}">31 Mar 2027</span>
+            <span th:text="${daysLeft >= 0 ? '(' + daysLeft + ' days left)' : '(deadline passed)'}">(103 days left)</span></th:block>.
+            <span class="muted">Each person still in the pipeline counts as their chance of being hired from where they are
+                (<span data-testid="expected" th:text="${#numbers.formatDecimal(fc.expectedHires(), 1, 1)}">9.5</span>
+                expected in all).</span>
+        </p>
+    </section>
+
+    <section class="alert" th:if="${fc.isShort()}" data-testid="gap-alert">
+        <strong>Short by about <span data-testid="short-by" th:text="${fc.shortBy()}">12</span>
+            <span th:text="${fc.shortBy() == 1 ? 'hire' : 'hires'}">hires</span>.</strong>
+        <th:block th:if="${fc.blockedAt().isEmpty()}">
+        How many more people would close it: see <a href="#funnel-heading">How many reached each stage</a>.
+        </th:block>
+        <th:block th:unless="${fc.blockedAt().isEmpty()}" th:with="b=${fc.blockedAt().get()}">
+        Nobody has passed <span th:text="${f.label(b.from())} + ' → ' + ${f.label(b.to())}">Offer → Hired</span>
+        yet, so more candidates alone will not close the gap.
+        </th:block>
+        <th:block th:unless="${suggestions.isEmpty()}">
+            <p>Or lower the bar. Each change starts a new profile draft that you review and approve:</p>
+            <ul class="suggestions">
+                <li th:each="s, it : ${suggestions}" th:if="${it.index < 3}" data-testid="suggestion">
+                    Make <q th:text="${s.criterion()}">Cold calling</q> a nice-to-have:
+                    <strong th:text="'+' + ${s.addedPeople()} + (${s.addedPeople() == 1} ? ' candidate' : ' candidates')">+7 candidates</strong>
+                    <span th:if="${s.fromRejected() > 0}" class="muted"
+                          th:text="'(' + ${s.fromRejected()} + ' rejected at screening; undo to reconsider)'">(2 rejected)</span>,
+                    about <span th:text="'+' + ${#numbers.formatDecimal(s.addedHires(), 1, 1)}">+1.4</span> hires.
+                    <form class="inline" method="post" action="/dashboard/relax">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <input type="hidden" name="criterion" th:value="${s.criterion()}">
+                        <button th:classappend="${it.index == 0 and agentWaiting == 0} ? 'primary' : 'secondary'" data-testid="relax">Draft this change</button>
+                    </form>
+                </li>
+            </ul>
+        </th:block>
+    </section>
+
+    <!-- Where people fall out most, the main reason, one fix: from saved data, no AI (DropReport). -->
+    <section class="card-box" data-testid="biggest-drop">
+        <h2>Biggest drop</h2>
+        <p th:if="${drop == null}" class="muted">Not enough decisions yet to say where people drop: a step needs at least
+            3 people moved on or rejected.</p>
+        <p th:if="${drop != null and drop.healthy()}" data-testid="drop-none"><b>No big drop:</b> every step with enough
+            decisions moves at least 80% of people on. The lowest is <span th:text="${drop.where()}">Applied → Screened</span>,
+            <span th:text="|${#numbers.formatDecimal(drop.rate() * 100, 1, 0)}%|">86%</span>
+            <span class="muted" th:text="|(${drop.decisions()} decisions).|">(14 decisions).</span></p>
+        <th:block th:if="${drop != null and !drop.healthy()}">
+            <p><b data-testid="drop-where" th:text="${drop.where()}">Screened → Round 1</b>:
+                only <b th:text="|${#numbers.formatDecimal(drop.rate() * 100, 1, 0)}%|">76%</b> move on
+                <span class="muted" th:text="|(${drop.decisions()} decisions${drop.measured() ? '' : ', too few for the forecast to use yet'})|">(17 decisions)</span></p>
+            <p><b>Why:</b> <span data-testid="drop-why" th:text="${drop.why()}">6 of 8 rejected here missed outbound prospecting.</span></p>
+            <p><b>Fix:</b> <span data-testid="drop-fix" th:text="${drop.fix()}">Make it a nice-to-have.</span></p>
+            <form th:if="${drop.fixKind().name() == 'RELAX'}" class="inline" method="post" action="/dashboard/relax">
+                <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                <input type="hidden" name="criterion" th:value="${drop.criterion()}">
+                <button class="secondary" data-testid="drop-relax">Draft this change</button>
+            </form>
+            <a th:if="${drop.fixKind().name() == 'REINVITE'}" href="#agent">Ask the agent below</a>
+            <a th:if="${drop.fixKind().name() == 'MORE_APPLICANTS'}" th:href="@{/jobs/{id}(id=${f.goal().id()})}" target="_blank" rel="noopener">Open the job page to share</a>
+        </th:block>
+    </section>
+
+    <section id="agent" class="agent-box" data-testid="agent">
+        <h2>Pipeline agent</h2>
+        <p class="muted">It reads this forecast, the biggest drop, the "lower the bar" options and expired invites, then
+            proposes up to 3 actions with its reasons. Nothing happens until you approve one.</p>
+        <form method="post" action="/dashboard/agent" th:unless="${agentRun != null and agentRun.status().name() == 'RUNNING'}">
+            <input type="hidden" name="goal" th:value="${f.goal().id()}">
+            <button class="secondary" data-testid="ask-agent">Ask the agent</button>
+            <span class="muted" th:if="${agentRun != null}"
+                  th:text="|Last run ${@labels.time(agentRun.startedAt())}: ${agentRun.stopReason()}|">Last run</span>
+        </form>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'RUNNING'}" data-testid="agent-running">
+            <b>The agent is looking at this goal…</b> <span class="muted">This page refreshes on its own.</span></p>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'DONE' and agentRun.summary() != null}">
+            <span class="badge">AI-written</span> <span th:text="${agentRun.summary()}" data-testid="agent-summary">summary</span>
+            <span class="muted" th:text="|(${agentRun.stopReason()})|" data-testid="agent-saved">(Finished. 2 proposals saved.)</span></p>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'FAILED'}" class="problems" data-testid="agent-failed"
+           th:text="|The last run failed: ${agentRun.stopReason()}|">failed</p>
+
+        <ul class="agent-actions" th:unless="${agentActions.isEmpty()}">
+            <li th:each="a, it : ${agentActions}" data-testid="agent-action"
+                th:attr="data-kind=${a.kind()},data-status=${a.status()}">
+                <b th:text="${a.what()}">Send Neha Gupta a new AI interview invite.</b>
+                <div><span class="badge">AI-written</span> <span th:text="${a.why()}">why</span></div>
+                <th:block th:if="${a.status().name() == 'PROPOSED'}">
+                    <form class="inline" method="post" th:action="@{/dashboard/agent/actions/{id}/approve(id=${a.id()})}">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <button th:class="${it.index == 0} ? 'primary' : 'secondary'" data-testid="approve-action">Approve</button>
+                    </form>
+                    <form class="inline" method="post" th:action="@{/dashboard/agent/actions/{id}/dismiss(id=${a.id()})}">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <button class="secondary" data-testid="dismiss-action">Dismiss</button>
+                    </form>
+                </th:block>
+                <div th:unless="${a.status().name() == 'PROPOSED'}" class="muted" data-testid="action-outcome">
+                    <span class="badge" th:classappend="${a.status().name() == 'APPROVED'} ? 'approved' : (${a.status().name() == 'STALE'} ? 'failed' : '')"
+                          th:text="${@labels.words(a.status())}">Approved</span>
+                    <span th:text="${a.result()}">result</span>
+                    <a th:if="${a.kind().name() == 'RELAX_MUST_HAVE' and a.status().name() == 'APPROVED'}"
+                       th:href="@{/goals/{id}(id=${a.goalId()})}">Open the goal page</a>
+                    <a th:if="${a.kind().name() == 'INVITE_REMINDER'}"
+                       th:href="@{/candidates/{id}(id=${a.candidateId()})}">Open the candidate</a>
+                </div>
+            </li>
+        </ul>
+    </section>
+
+    <section aria-labelledby="funnel-heading">
+    <h2 id="funnel-heading">How many reached each stage</h2>
+    <p class="muted">Each bar counts everyone who got at least that far; the share that moves on is measured once a step
+        has enough decisions, assumed until then.</p>
+    <p th:if="${gapAlternatives != null}" class="funnel-gap" data-testid="funnel-gap" th:text="${gapAlternatives}">To reach 20
+        hires you'd need about 52 more applicants, or about 43 more screened candidates (from assumed rates).</p>
+    <div class="funnel" data-testid="funnel-chart"
+         th:with="top=${T(java.lang.Math).max(1, fc.reached(T(com.hireline.core.candidate.Stage).APPLIED))}">
+        <th:block th:each="s : ${fc.steps()}">
+            <div class="funnel-label" th:text="${f.label(s.from())}">Round 2: Deal review</div>
+            <div class="funnel-track">
+                <div class="funnel-bar" th:attr="data-stage=${s.from()},aria-label=|${f.label(s.from())}: ${fc.reached(s.from())} reached, ${fc.row(s.from()).count()} here now|"
+                     th:style="|width: ${fc.reached(s.from()) * 100 / top}%|" th:text="${fc.reached(s.from())}">12</div>
+            </div>
+            <div class="funnel-note">
+                <span class="funnel-counts" data-testid="funnel-counts" th:attr="data-stage=${s.from()}"
+                      th:text="|${fc.reached(s.from())} reached · ${fc.row(s.from()).count()} here now|">12 reached · 4 here now</span>
+                <span th:text="|${#numbers.formatDecimal(s.rate() * 100, 1, 0)}% move on (${s.measured() ? 'measured' : 'assumed'})|">50% move on (assumed)</span>
+            </div>
+        </th:block>
+        <div class="funnel-label">Hired</div>
+        <div class="funnel-track">
+            <div class="funnel-bar hired" data-stage="HIRED" th:attr="aria-label=|Hired: ${fc.hired()}|"
+                 th:style="|width: ${fc.hired() * 100 / top}%|" th:text="${fc.hired()}">3</div>
+        </div>
+        <div class="funnel-note" th:text="|of ${fc.target()} to hire|">of 20 to hire</div>
+    </div>
+    <table data-testid="funnel">
+        <tr><th>Stage</th><th>People</th><th>Pass rate to hire</th><th>Expected hires</th></tr>
+        <tr th:each="row : ${fc.rows()}" th:attr="data-stage=${row.stage()}">
+            <td th:text="${f.label(row.stage())}">Round 2: Deal review</td>
+            <td th:text="${row.count()}">5</td>
+            <td th:text="${#numbers.formatDecimal(row.rateToHire() * 100, 1, 1)} + '%'">21.6%</td>
+            <td th:text="${#numbers.formatDecimal(row.expectedHires(), 1, 1)}">1.1</td>
+        </tr>
+        <tfoot><tr><td>Hired</td><td th:text="${fc.hired()}">3</td><td></td><td th:text="${fc.hired()}">3</td></tr></tfoot>
+    </table>
+    <details>
+        <summary th:with="assumed=${fc.steps().?[!measured()].size()}"
+                 th:text="'How these are worked out: ' + ${assumed} + ' of ' + ${fc.steps().size()} + ' step rates are assumed'">How these are worked out</summary>
+        <p class="muted">A step's rate is measured (passed ÷ decided) once it has enough decisions; until then a
+            rate from the settings is assumed. A stage's rate to hire multiplies the rates of every step after it.
+            The stages follow the round plan of profile v<span th:text="${f.profile().version()}">1</span>.</p>
+        <table>
+            <tr><th>Step</th><th>Passed</th><th>Rejected</th><th>Rate</th></tr>
+            <tr th:each="s : ${fc.steps()}">
+                <td th:text="${f.label(s.from())} + ' → ' + ${f.label(s.to())}">Applied → Screened</td>
+                <td th:text="${s.passed()}">4</td>
+                <td th:text="${s.failed()}">2</td>
+                <td th:text="${#numbers.formatDecimal(s.rate() * 100, 1, 0)} + '% ' + (${s.measured()} ? 'measured' : 'assumed')">50% assumed</td>
+            </tr>
+        </table>
+    </details>
+    </section>
+</th:block>
+
+<section th:if="${hours != null}">
+    <h2>Time saved</h2>
+    <p class="big" data-testid="hours-saved">AI saved the recruiter about
+        <span th:text="${#numbers.formatDecimal(hours.hours(), 1, 1)}">4.5</span> hours (estimate)</p>
+    <details>
+        <summary>How the estimate is worked out</summary>
+        <p class="muted">
+            <span th:text="${hours.resumesRead()}">30</span> resumes read × <span th:text="${hours.minutesPerResume()}">6</span> min
+            + <span th:text="${hours.interviewsScored()}">5</span> first-round interviews run and scored ×
+            <span th:text="${hours.minutesPerInterview()}">30</span> min.
+            The minutes are fixed settings, not measured time.
+        </p>
+    </details>
+</section>
+</main>
+</body>
+</html>
