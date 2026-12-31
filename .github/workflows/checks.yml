@@ -58,6 +58,10 @@ jobs:
           cache: maven
       - name: Test the factory's own scripts
         run: python3 -m unittest discover -s .github/scripts
+      - name: Compare the merge rule with its copy
+        run: python3 .github/scripts/live_rule.py
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: bash -euo pipefail -c "$COMMAND"
         env:
           COMMAND: ${{ fromJSON(needs.profile.outputs.test) }}

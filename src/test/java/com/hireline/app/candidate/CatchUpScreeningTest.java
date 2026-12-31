@@ -51,7 +51,6 @@ class CatchUpScreeningTest {
         // Failed for good: left alone so a broken provider is not retried on every restart.
         long failed = candidates.create(goalId, "failed", null, "f", resume).id();
         candidates.markFactsFailed(failed, "AI provider returned HTTP 401");
-        long cacheRowsBefore = cacheRows();
 
         assertThat(candidates.findNeedingScreening()).contains(stuck, unscored).doesNotContain(failed);
         catchUp.run();
@@ -61,7 +60,10 @@ class CatchUpScreeningTest {
         assertThat(candidates.find(stuck).orElseThrow().aiFactsStatus()).isEqualTo(AiFactsStatus.DONE);
         assertThat(scores.find(unscored, 1).orElseThrow().score()).isEqualTo(100.0); // scored from saved facts
         assertThat(candidates.find(failed).orElseThrow().aiFactsStatus()).isEqualTo(AiFactsStatus.FAILED);
-        assertThat(cacheRows()).isLessThanOrEqualTo(cacheRowsBefore + 1); // at most the stuck one's reading
+        // Only the stuck one needed the AI.
+        assertThat(aiAnswers(stuck)).isEqualTo(1);
+        assertThat(aiAnswers(unscored)).isZero();
+        assertThat(aiAnswers(failed)).isZero();
 
         // Once caught up there is nothing left to do.
         assertThat(candidates.findNeedingScreening()).doesNotContain(stuck, unscored, failed);
@@ -89,7 +91,9 @@ class CatchUpScreeningTest {
                 .toList();
     }
 
-    private long cacheRows() {
-        return jdbc.sql("SELECT count(*) FROM llm_cache").query(Long.class).single();
+    /** How many answers the AI gave about this candidate, new or from the cache. Other tests' work never counts. */
+    private long aiAnswers(long candidateId) {
+        return jdbc.sql("SELECT count(*) FROM llm_usage WHERE candidate_id = :id")
+                .param("id", candidateId).query(Long.class).single();
     }
 }

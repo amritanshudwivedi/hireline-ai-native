@@ -54,6 +54,8 @@ class JobApplicationFlowTest {
 
     @Test
     void applicationIsScreenedThankedAndCanBeDeleted() throws IOException {
+        // Other tests leave emails queued, and one send run handles at most 20, so they could crowd out this one.
+        jdbc.sql("UPDATE email_message SET status = 'CANCELLED' WHERE status = 'QUEUED'").update();
         long goalId = goal("Hire 3 SDRs, job page", true);
 
         String thanks = apply(goalId, "Priya Sharma", "priya@example.com", true);

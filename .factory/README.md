@@ -8,3 +8,15 @@
    of that rule, ready to import in the repo's settings.
 
 While `ownerApproval.everyChange` in `profile.json` is `true`, every change waits for the owner.
+
+## GitHub settings it depends on
+
+These live in the repo's settings, not in its files, so a new copy of the repo needs them set up again.
+
+- **Merge rule:** import `.github/rulesets/main.json` under Settings > Rules. To change it later, change it on GitHub
+  first and then in the file, because the checks fail while the two differ.
+- **Auto-merge:** tick "Allow auto-merge" under Settings > General.
+- **Claude's token:** a repository secret named `CLAUDE_CODE_OAUTH_TOKEN`. The reviews fail without it.
+- **Owner's approval:** an environment named `owner-approval` with the owner as its required reviewer.
+- **Actions policy:** GitHub blocks `pull_request_target` on public repos. The policy `factory-gates` allows it for
+  `owner-gate.yml` and `auto-merge.yml` only. Name each file, because a pattern would let other workflows use it too.

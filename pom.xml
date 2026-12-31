@@ -22,6 +22,9 @@
         <archunit.version>1.5.1</archunit.version>
         <tika.version>3.4.0</tika.version>
         <playwright.version>1.66.1</playwright.version>
+        <!-- The test classes run in a new order each time, so a test that leans on another one shows up. The build log
+             prints the seed: repeat an order with -Dsurefire.runOrder.random.seed=<seed>. -->
+        <surefire.runOrder>random</surefire.runOrder>
     </properties>
 
     <dependencyManagement>

@@ -2,6 +2,7 @@
 import json
 import unittest
 
+from live_rule import differences
 from owner_gate import reasons
 from review_verdict import verdict
 
@@ -60,6 +61,20 @@ class VerdictTest(unittest.TestCase):
     def test_no_answer_or_a_broken_one_fails(self):
         for raw in ["", "{}", "null", "[]", "not json", '{"summary":"s"}', self.answer("no")]:
             self.assertFalse(verdict(raw)[0], raw)
+
+
+class LiveRuleTest(unittest.TestCase):
+    CHECKS = {"type": "required_status_checks", "parameters": {"strict": True}}
+
+    def test_the_same_rules_pass_in_any_order(self):
+        live = [{**self.CHECKS, "ruleset_id": 1}, {"type": "deletion", "ruleset_id": 1}]
+        self.assertEqual([], differences([{"type": "deletion"}, self.CHECKS], live))
+
+    def test_any_difference_is_found(self):
+        self.assertEqual(1, len(differences([self.CHECKS], [])))
+        self.assertEqual(1, len(differences([], [self.CHECKS])))
+        self.assertEqual(1, len(differences([self.CHECKS], [{**self.CHECKS, "parameters": {"strict": False}}])))
+        self.assertEqual(1, len(differences([self.CHECKS], [{**self.CHECKS, "parameters": {"strict": True, "new": []}}])))
 
 
 if __name__ == "__main__":

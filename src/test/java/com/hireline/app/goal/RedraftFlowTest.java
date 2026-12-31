@@ -41,7 +41,7 @@ class RedraftFlowTest {
         RoleProfile before = profiles.findLatest(id).orElseThrow();
         HiringGoal goal = goals.find(id).orElseThrow();
         review.saveDraft(id, new ProfileDraft(goal.role(), 20, goal.deadline(), before.criteria().subList(0, 2), before.roundPlan()));
-        long cacheRows = cacheRows();
+        long paidDrafts = paidDrafts(id);
 
         redraft.redraft(id, List.of("  Account Executives, not SDRs ", "", "Account Executives, not SDRs", "Hindi is a must"));
         awaitDone(id);
@@ -55,7 +55,7 @@ class RedraftFlowTest {
         assertThat(goals.find(id).orElseThrow().recruiterAssumptions())
                 .containsExactly("Account Executives, not SDRs", "Hindi is a must"); // trimmed, blanks and repeats dropped
         assertThat(goals.find(id).orElseThrow().aiDraftAssumptions()).isNotEmpty();
-        assertThat(cacheRows()).isEqualTo(cacheRows + 1); // a new AI call: the corrections changed the input
+        assertThat(paidDrafts(id)).isEqualTo(paidDrafts + 1); // a new AI call: the corrections changed the input
     }
 
     @Test
@@ -196,7 +196,10 @@ class RedraftFlowTest {
                 .until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
     }
 
-    private long cacheRows() {
-        return jdbc.sql("SELECT count(*) FROM llm_cache").query(Long.class).single();
+    /** Drafts the AI wrote for this goal, not counting answers from the cache. Other tests' work never counts. */
+    private long paidDrafts(long goalId) {
+        return jdbc.sql("SELECT count(*) FROM llm_usage WHERE goal_id = :id AND prompt_name = 'draft-role-profile' "
+                        + "AND outcome = 'PAID'")
+                .param("id", goalId).query(Long.class).single();
     }
 }
