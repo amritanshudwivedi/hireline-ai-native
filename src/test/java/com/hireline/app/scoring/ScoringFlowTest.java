@@ -62,7 +62,7 @@ class ScoringFlowTest {
         assertThat(v1.missingMustHaves()).containsExactly("Full-cycle sales (closing deals)"); // PARTIAL
 
         // v2: the recruiter only changes must/nice and a weight → re-score from saved facts, no AI call.
-        long cacheRowsBefore = cacheRows();
+        long answersBefore = aiAnswers(candidateId);
         approveNewVersion(goalId, criteria -> {
             criteria.set(2, new Criterion("Full-cycle sales (closing deals)", Importance.NICE, 7, ""));
             criteria.set(5, new Criterion("CRM tools (Salesforce, HubSpot)", Importance.NICE, 8, ""));
@@ -70,14 +70,14 @@ class ScoringFlowTest {
         ResumeScore v2 = awaitScore(candidateId, 2);
         assertThat(v2.mustHavesMet()).isTrue();
         assertThat(v2.score()).isEqualTo(80.7); // 35.5 / 44: CRM now weighs 8, full-cycle is nice-to-have
-        assertThat(cacheRows()).isEqualTo(cacheRowsBefore);
+        assertThat(aiAnswers(candidateId)).isEqualTo(answersBefore);
         assertThat(facts.findByCandidate(candidateId)).hasSize(6);
 
         // v3: a new criterion → the AI reads the resume for that criterion only.
         approveNewVersion(goalId, criteria -> criteria.add(new Criterion("Fintech experience", Importance.NICE, 5, "")));
         ResumeScore v3 = awaitScore(candidateId, 3);
         assertThat(facts.findByCandidate(candidateId)).hasSize(7);
-        assertThat(cacheRows()).isEqualTo(cacheRowsBefore + 1);
+        assertThat(aiAnswers(candidateId)).isEqualTo(answersBefore + 1);
         assertThat(v3.lines()).hasSize(7);
 
         // Older versions' scores stay, so a past ranking can be explained.
@@ -91,11 +91,11 @@ class ScoringFlowTest {
         long candidateId = uploadSample(goalId);
         ResumeScore v1 = awaitScore(candidateId, 1);
 
-        long cacheRowsBefore = cacheRows();
+        long answersBefore = aiAnswers(candidateId);
         approveNewVersion(goalId, criteria -> criteria.add(new Criterion("Fluent Hindi", Importance.CRITICAL, 5, "")));
         ResumeScore v2 = awaitScore(candidateId, 2);
 
-        assertThat(cacheRows()).isEqualTo(cacheRowsBefore); // the AI was not asked about it
+        assertThat(aiAnswers(candidateId)).isEqualTo(answersBefore); // the AI was not asked about it
         assertThat(facts.findByCandidate(candidateId)).hasSize(6);
         assertThat(v2.score()).isEqualTo(v1.score());
         assertThat(v2.missingMustHaves()).isEqualTo(v1.missingMustHaves());
@@ -188,8 +188,10 @@ class ScoringFlowTest {
         return id;
     }
 
-    private long cacheRows() {
-        return jdbc.sql("SELECT count(*) FROM llm_cache").query(Long.class).single();
+    /** How many answers the AI gave about this candidate, new or from the cache. Other tests' work never counts. */
+    private long aiAnswers(long candidateId) {
+        return jdbc.sql("SELECT count(*) FROM llm_usage WHERE candidate_id = :id")
+                .param("id", candidateId).query(Long.class).single();
     }
 
     private static List<Long> ids(List<RankedCandidate> rows) {
