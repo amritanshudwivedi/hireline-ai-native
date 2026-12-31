@@ -6,8 +6,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [fb98fbeacac773a290d1a33e193a2f8b00525bae, 25ad80d4d8b52345e17fd7736406fe2b3f034c03]
-        order: [alphabetical, reversealphabetical, random]
+        ref: [76433de60763a8dece3cb5a7432905d5b97dc30e]
+        order: [alphabetical, reversealphabetical, random -Dsurefire.runOrder.random.seed=38172656566, random -Dsurefire.runOrder.random.seed=41737097719, random -Dsurefire.runOrder.random.seed=1, random -Dsurefire.runOrder.random.seed=2, random -Dsurefire.runOrder.random.seed=3, random -Dsurefire.runOrder.random.seed=4]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
