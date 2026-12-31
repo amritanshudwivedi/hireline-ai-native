@@ -1,0 +1,18 @@
+name: Temporary test order check
+on: { push: { branches: [claude/tmp-test-order] } }
+permissions: { contents: read }
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [fb98fbeacac773a290d1a33e193a2f8b00525bae, 25ad80d4d8b52345e17fd7736406fe2b3f034c03]
+        order: [alphabetical, reversealphabetical, random]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ matrix.ref }}", persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: mvn -B -ntp test -Dsurefire.runOrder=${{ matrix.order }}
