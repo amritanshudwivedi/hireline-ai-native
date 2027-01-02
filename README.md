@@ -145,6 +145,41 @@ curl localhost:8080/actuator/health        # "status":"UP" once it has started
 - **Downloading it:** GitHub makes a new package private. Until its owner makes it public, `docker login ghcr.io` first,
   with a token that can read packages.
 
+## Run it on a k3s server
+
+`deploy/` runs one private copy for testing in its own namespace, `hireline`: the app with the fake AI, its own Postgres
+16, and Mailpit, which catches every email. Use made-up candidates. The server needs:
+
+- **k3s**, with its built-in network rules left on (they are, unless it was started with `--disable-network-policy`).
+  The Tests check runs these files on the k3s version named in `.github/scripts/test_deploy.py`.
+- **The [Tailscale operator](https://tailscale.com/kb/1236/kubernetes-operator)** in its usual namespace, `tailscale`,
+  with MagicDNS and HTTPS turned on for your tailnet.
+
+In `deploy/kustomization.yaml`, set `newTag` to the commit to run and put your tailnet's name in `PUBLIC_BASE_URL`. Then,
+on the server:
+
+```bash
+kubectl apply -f deploy/namespace.yaml
+kubectl -n hireline create secret generic hireline-db --from-literal=password="$(openssl rand -hex 24)"
+kubectl apply -k deploy
+kubectl -n hireline rollout status deploy/hireline     # waits until the health page answers
+kubectl -n hireline get ingress hireline               # shows the address, https://hireline-test.<your tailnet>.ts.net
+```
+
+- **The password** is only in that secret, never in the repo. Make it once: Postgres keeps the first one it is given, so
+  a new secret later locks the app out.
+- **A new version:** change `newTag` and run `kubectl apply -k deploy` again. The app is away while the new version
+  starts. The database and the uploaded resumes are on volumes of their own and stay. `kubectl delete -k deploy` deletes
+  them too.
+- **Reading the emails:** `kubectl -n hireline port-forward svc/mailpit 8025`, then http://localhost:8025 on that
+  machine. Mailpit forgets them when it restarts.
+- **Who can open it:** the devices your tailnet's access rules let in, and whoever can log in to the server. The
+  recruiter pages have no login, so leave Funnel, which would open the app to the internet, off.
+- **What it can reach:** its own Postgres, Mailpit and the cluster's name lookup. A real AI provider or mail server would
+  need a new rule in `deploy/network.yaml`.
+- **Downloading the image:** if the package is private, give k3s a token that can read packages in
+  `/etc/rancher/k3s/registries.yaml`.
+
 ## Architecture
 
 Light hexagonal: the rules are plain Java with no Spring; the database, the AI provider, email and the calendar are

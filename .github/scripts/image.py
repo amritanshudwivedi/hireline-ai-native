@@ -71,14 +71,16 @@ def app(image, network, options=(), arguments=()):
         docker("run", "--detach", "--name", name, "--network", network, "--publish", "127.0.0.1::8080",
                "--env", "DB_URL=jdbc:postgresql://db:5432/hireline", "--env", "LLM_PROVIDER=fake",
                *options, image, *arguments)
-        url = "http://" + docker("port", name, "8080")
 
-        def ready():
-            if docker("inspect", "--format", "{{.State.Running}}", name) != "true":
+        def address():
+            # Both in one look: a container that has stopped has no port to ask for.
+            state = json.loads(docker("inspect", name))[0]
+            if not state["State"]["Running"]:
                 raise RuntimeError("HireLine stopped while starting")
-            return healthy(url)
+            return "http://127.0.0.1:" + state["NetworkSettings"]["Ports"]["8080/tcp"][0]["HostPort"]
         try:
-            wait_until(ready, "/actuator/health")
+            wait_until(lambda: healthy(address()), "/actuator/health")
+            url = address()
         except RuntimeError:
             subprocess.run(["docker", "logs", "--tail", "100", name])
             raise

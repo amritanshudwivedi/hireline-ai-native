@@ -1,0 +1,19 @@
+# One private test copy of HireLine for a k3s server. How to use it: README, "Run it on a k3s server".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: hireline
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - mailpit.yaml
+  - hireline.yaml
+  - network.yaml
+images:
+  # The version to run: the full id of a commit on main.
+  - name: ghcr.io/amritanshudwivedi/hireline-ai-native
+    newTag: d44347cda79f62a460e164bfe152e8454d61c985
+configMapGenerator:
+  - name: hireline
+    literals:
+      # Start of the links in emails: the address Tailscale gives the app.
+      - PUBLIC_BASE_URL=https://hireline-test.<your tailnet>.ts.net
