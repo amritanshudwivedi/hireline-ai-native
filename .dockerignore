@@ -1,0 +1,7 @@
+# Nothing goes into the build except what is listed here, and never a secret, wherever it lies.
+*
+!pom.xml
+!src/main
+**/.env*
+**/*.pem
+**/*.key
