@@ -57,10 +57,15 @@ class WorkflowTest(unittest.TestCase):
 
     def test_it_can_write_only_to_the_package_registry(self):
         self.assertIn("\npermissions: {}\n", self.WORKFLOW)
-        self.assertEqual(1, self.WORKFLOW.count("    permissions:\n      contents: read\n      packages: write\n    steps:"))
-        self.assertEqual(1, self.WORKFLOW.count(": write"))
+        # "id-token" changes nothing on GitHub: it lets the workflow prove who it is when it signs the pack.
+        self.assertEqual(["contents: read", "packages: write", "id-token: write"],
+                         re.findall(r"^      ([\w-]+: (?:read|write))\b", self.WORKFLOW, re.M))
+        self.assertEqual(2, self.WORKFLOW.count(": write"))
         self.assertNotIn("write-all", self.WORKFLOW)
         self.assertNotIn("secrets.", self.WORKFLOW)
+
+    def test_it_packs_only_after_the_image_is_kept(self):
+        self.assertEqual(["image.py", "pack.py"], re.findall(r"run: python3 \.github/scripts/(\w+\.py)", self.WORKFLOW))
 
     def test_it_builds_main_whatever_branch_it_was_started_from(self):
         self.assertIn("    if: github.ref == 'refs/heads/main'\n", self.WORKFLOW)

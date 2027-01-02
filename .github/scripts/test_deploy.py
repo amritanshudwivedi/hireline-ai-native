@@ -36,36 +36,32 @@ def pod(namespace, name, labels, containers):
             "spec": {"containers": containers, "terminationGracePeriodSeconds": 0}}
 
 
-class DeployTest(unittest.TestCase):
+class Cluster:
+    """A k3s server in a container that runs deploy/, for the tests to ask."""
 
     @classmethod
-    def setUpClass(cls):
-        name = f"hireline-test-{uuid.uuid4().hex[:8]}"
-        cls.cluster, cls.versions = name, [f"{name}-one", f"{name}-two"]
-        images = [f"{APP}:{version}" for version in cls.versions]
-        cls.addClassCleanup(subprocess.run, ["docker", "rmi", "--force", *images], stdout=subprocess.DEVNULL)
-        cls.addClassCleanup(subprocess.run, ["docker", "rm", "--force", "--volumes", name], stdout=subprocess.DEVNULL)
-        image.docker("run", "--detach", "--name", name, "--privileged", "--tmpfs", "/run", "--tmpfs", "/var/run", K3S,
-                     "server", "--disable=traefik,metrics-server,servicelb")
-        image.build(images[0], "owner/hireline", "abc123", ROOT)
-        image.docker("tag", *images)
-        with tempfile.TemporaryDirectory() as folder:
-            image.docker("save", "--output", f"{folder}/images.tar", *images)
-            image.docker("cp", f"{folder}/images.tar", f"{name}:/images.tar")
-        try:
-            image.wait_until(lambda: cls.tries("kubectl", "get", "--raw", "/readyz"), "The cluster")
-            image.wait_until(lambda: cls.tries("ctr", "images", "import", "/images.tar"), "The cluster's image store")
-            # As the README says: the namespace, then the owner's secret, then everything.
-            cls.copy_files(cls.versions[0])
-            cls.kubectl("apply", "-f", "/files/deploy/namespace.yaml")
-            cls.kubectl("-n", "hireline", "create", "secret", "generic", "hireline-db",
-                        f"--from-literal=password={uuid.uuid4().hex}")
-            cls.start("deploy")
-            cls.add_the_neighbours()
-        except Exception:
-            for command in ["get pods -A -o wide", "-n hireline describe pods", "-n hireline logs deploy/hireline --tail=60"]:
-                subprocess.run(["docker", "exec", name, "kubectl", *command.split()])
-            raise
+    def start_cluster(cls, *options):
+        cls.cluster = f"hireline-test-{uuid.uuid4().hex[:8]}"
+        cls.addClassCleanup(subprocess.run, ["docker", "rm", "--force", "--volumes", cls.cluster], stdout=subprocess.DEVNULL)
+        image.docker("run", "--detach", "--name", cls.cluster, "--privileged", "--tmpfs", "/run", "--tmpfs", "/var/run",
+                     *options, K3S, "server", "--disable=traefik,metrics-server,servicelb")
+
+    @classmethod
+    def wait_for_cluster(cls):
+        image.wait_until(lambda: cls.tries("kubectl", "get", "--raw", "/readyz"), "The cluster")
+
+    @classmethod
+    def prepare(cls, version):
+        """As the README says: the namespace, then the owner's secret."""
+        cls.copy_files(version)
+        cls.kubectl("apply", "-f", "/files/deploy/namespace.yaml")
+        cls.kubectl("-n", "hireline", "create", "secret", "generic", "hireline-db",
+                    f"--from-literal=password={uuid.uuid4().hex}")
+
+    @classmethod
+    def show_what_went_wrong(cls):
+        for command in ["get pods -A -o wide", "-n hireline describe pods", "-n hireline logs deploy/hireline --tail=60"]:
+            subprocess.run(["docker", "exec", cls.cluster, "kubectl", *command.split()])
 
     @classmethod
     def tries(cls, *command):
@@ -105,6 +101,42 @@ class DeployTest(unittest.TestCase):
             cls.kubectl("-n", "hireline", "rollout", "status", what, "--timeout=300s")
 
     @classmethod
+    def in_app(cls, script):
+        return cls.kubectl("-n", "hireline", "exec", "deploy/hireline", "--", "bash", "-c", script)
+
+    @classmethod
+    def sql(cls, query):
+        return cls.kubectl("-n", "hireline", "exec", "statefulset/postgres", "--", "psql", "--username", "hireline",
+                           "--tuples-only", "--no-align", "--command", query)
+
+
+class DeployTest(Cluster, unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        name = f"hireline-test-{uuid.uuid4().hex[:8]}"
+        cls.versions = [f"{name}-one", f"{name}-two"]
+        images = [f"{APP}:{version}" for version in cls.versions]
+        cls.addClassCleanup(subprocess.run, ["docker", "rmi", "--force", *images], stdout=subprocess.DEVNULL)
+        cls.start_cluster()
+        image.build(images[0], "owner/hireline", "abc123", ROOT)
+        image.docker("tag", *images)
+        with tempfile.TemporaryDirectory() as folder:
+            image.docker("save", "--output", f"{folder}/images.tar", *images)
+            image.docker("cp", f"{folder}/images.tar", f"{cls.cluster}:/images.tar")
+        try:
+            cls.wait_for_cluster()
+            image.wait_until(lambda: cls.tries("ctr", "images", "import", "/images.tar"), "The cluster's image store")
+            cls.prepare(cls.versions[0])
+            cls.kubectl("-n", "hireline", "create", "configmap", "hireline",
+                        "--from-literal=PUBLIC_BASE_URL=https://hireline-test.example.ts.net")
+            cls.start("deploy")
+            cls.add_the_neighbours()
+        except Exception:
+            cls.show_what_went_wrong()
+            raise
+
+    @classmethod
     def add_the_neighbours(cls):
         """Another app, a pod that looks like the Tailscale proxy, and one that only lives next to the proxy."""
         shell = {"name": "shell", "image": f"{APP}:{cls.versions[0]}", "command": ["sleep", "infinity"]}
@@ -119,9 +151,6 @@ class DeployTest(unittest.TestCase):
         for namespace in ["tailscale", "other"]:
             cls.kubectl("-n", namespace, "wait", "--for=condition=Ready", "pod", "--all", "--timeout=120s")
         cls.other_app = (cls.get("pod/app", "other")["status"]["podIP"], 8025)
-
-    def in_app(self, script):
-        return self.kubectl("-n", "hireline", "exec", "deploy/hireline", "--", "bash", "-c", script)
 
     def reaches(self, namespace, who, address):
         """Whether a pod can open a connection. Fails when the pod can't be asked, so that never looks like a "no"."""
@@ -224,16 +253,13 @@ class DeployTest(unittest.TestCase):
         self.assertEqual("1", self.sql("SELECT count(*) FROM candidate WHERE email = 'asha.verma@example.com'"))
         self.assertEqual("Asha Verma, 3 years of SaaS sales", self.in_app("cat /data/uploads/*-asha.txt"))
 
-    def sql(self, query):
-        return self.kubectl("-n", "hireline", "exec", "statefulset/postgres", "--", "psql", "--username", "hireline",
-                            "--tuples-only", "--no-align", "--command", query)
-
 
 class ReadmeTest(unittest.TestCase):
     def test_it_says_how_to_use_the_files(self):
         section = (ROOT / "README.md").read_text().split("## Run it on a k3s server\n")[1].split("\n## ")[0]
         for part in ["kubectl apply -f deploy/namespace.yaml", "create secret generic hireline-db", "--from-literal=password=",
-                     "kubectl apply -k deploy", "newTag", "PUBLIC_BASE_URL", "port-forward svc/mailpit", "Funnel"]:
+                     "kubectl apply -k deploy", "newTag", "create configmap hireline", "PUBLIC_BASE_URL",
+                     "port-forward svc/mailpit", "Funnel"]:
             self.assertIn(part, section)
 
 
