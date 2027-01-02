@@ -65,6 +65,8 @@ jobs:
       - run: bash -euo pipefail -c "$COMMAND"
         env:
           COMMAND: ${{ fromJSON(needs.profile.outputs.test) }}
+      - name: Check that every test ran
+        run: python3 .github/scripts/tests_ran.py src/test/java
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,6 +91,8 @@ jobs:
       - run: bash -euo pipefail -c "$COMMAND"
         env:
           COMMAND: ${{ fromJSON(needs.profile.outputs.browser_test) }}
+      - name: Check that every test ran
+        run: python3 .github/scripts/tests_ran.py src/test/e2e/java
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

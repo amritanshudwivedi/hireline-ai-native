@@ -10,20 +10,31 @@ import sys
 
 # The floor for every product. A profile can add paths to it, never remove one. A file that passes it still waits unless
 # the profile's short list, withoutOwner, names it.
-FACTORY = re.compile(r"^(\.github/|\.claude/|\.factory/|\.mvn/|\.gitattributes$|\.mcp\.json$|mvnw|(.*/)?(CLAUDE|AGENTS)(\.local)?\.md$)")
+# Hidden files and folders hold settings for tools, such as .claude/ and .gitattributes, in any folder.
+FACTORY = re.compile(r"(^|/)\.|^mvnw|(^|/)(CLAUDE|AGENTS)(\.local)?\.md$", re.I)
 LIBRARIES = re.compile(r"(^|/)pom\.xml$")
 TESTS = re.compile(r"^src/test/")
 MIGRATIONS = re.compile(r"^src/main/resources/db/migration/")
 SECURITY = re.compile(r"(security|login|logout|auth|csrf|password|credential|secret)", re.I)
 TEST_MARK = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
 SKIP_MARK = re.compile(r"@[\w.]*(Disabled|Enabled|Ignore)|assum(e(True|False|That)|ingThat)\s*\(|\babort\s*\(|TestAborted"
-                       r"|ExecutionCondition")
+                       r"|ExecutionCondition|InvocationInterceptor|jupiter\.api\.extension\.(?!ExtendWith\b)|junit\.platform"
+                       # Another @Test than JUnit's own, or a file that puts itself in someone else's package.
+                       r"|\b(class|interface|enum|record)\s+(Test|ParameterizedTest|RepeatedTest|TestFactory|ArchTest)\b"
+                       r"|^\s*import\s+(?!org\.junit\.jupiter\.|com\.tngtech\.archunit\.)[\w.]*\.(Test|ParameterizedTest|RepeatedTest|TestFactory|ArchTest)\s*;"
+                       r"|^\s*package\s+(?!com\.hireline\b)")
 # Java's strings and comments, so the code around them can be read without them.
 QUIET = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])\'|//[^\n]*|/\*[\s\S]*?\*/')
 MODIFIERS = r"((?:\b(?:public|protected|private|static|abstract|final)\s+)*)"
 METHOD = re.compile(MODIFIERS + r"\bvoid\s+(\w+)\s*\(")
 TEST_METHOD = re.compile(TEST_MARK.pattern + r"[^;]*?" + METHOD.pattern)
-TYPE = re.compile(MODIFIERS + r"\b((?:class|interface|enum|record)\s+\w+)")
+TYPE = re.compile(MODIFIERS + r"\b((?:class|interface|enum|record)\s+\w+[^{;]*)")
+JUNIT_IMPORT = re.compile(r"\bimport\s+(?:static\s+)?org\.junit[\w.*]*")
+# The annotations and imports that can come and go in a test file without the owner. Any other one waits.
+USUAL_MARKS = re.compile(r"Test|ParameterizedTest|RepeatedTest|(Value|Csv|Enum|Method|Null|Empty|NullAndEmpty)Source|Nested"
+                         r"|DisplayName|BeforeEach|AfterEach|TempDir|Autowired|Override|SuppressWarnings")
+USUAL_IMPORT = re.compile(r"import\s+(static\s+)?org\.junit\.jupiter\.(params\.|api\.(io\.TempDir|Assertions|Test|Nested"
+                          r"|RepeatedTest|DisplayName|BeforeEach|AfterEach)\b).*")
 DESTRUCTIVE = re.compile(r"\b(drop|truncate|delete|update|rename|alter\s+column|do\s+\$)", re.I)
 
 
@@ -41,7 +52,10 @@ def outline(code):
     marks = len(TEST_MARK.findall(code))
     checks = len(re.findall(r"\bassert\w*\s*\(", code))
     exits = len(re.findall(r"\breturn\s*;", code))
-    return found, balance, marks, checks, exits
+    unusual = sorted(m for m in re.findall(r"@\s*([\w.]+)", code) if not USUAL_MARKS.fullmatch(m))
+    junit = JUNIT_IMPORT.findall(code)
+    unusual += sorted(i for i in junit if not USUAL_IMPORT.fullmatch(i))
+    return found | set(junit), (balance, unusual), marks, checks, exits
 
 
 def may_stop_a_test(patch):

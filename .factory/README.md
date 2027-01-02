@@ -18,6 +18,9 @@ it is on this short list:
 - new or changed Java tests in `src/test/`, as long as no test is removed, renamed, moved or switched off
 - the forecast and scoring maths: the Java files directly in `app/pipeline/`, `core/pipeline/` and `core/scoring/`
 
+After the tests, `tests_ran.py` compares the source with Maven's reports, and the check fails if a test did not run. So a
+test that is switched off in a way the owner gate can't see still stops the merge.
+
 One file outside the list is enough to make the whole change wait, and so is a new folder that nobody has listed. The
 list is `ownerApproval.withoutOwner` in `profile.json`. `owner_gate.py` and `ownerApproval.extraPaths` still hold risky
 files inside a folder on the list: `docs/CLAUDE.md`, and `static/reject-feedback.js`, which starts paid AI drafts and
