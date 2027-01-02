@@ -31,7 +31,12 @@ owner steps in at releases.
   description is the request.
 - Never commit a secret. Keys come from environment variables. Never read or print `.env`.
 - Tests use the fake AI and made-up people on example.com. Never call a real AI provider or send a real email.
-- These wait for the owner's approval, so change them only when the ticket asks for it: `.github/`, `.claude/`,
+- A pull request merges without the owner only when every file in it is on this short list, and waits otherwise: page
+  designs (HTML in `src/main/resources/templates/`, CSS and images in `src/main/resources/static/`, no scripts),
+  documents (Markdown and images in `docs/`, the main `README.md`), new Java test files in `src/test/` (a change to an
+  existing one waits), and the forecast and scoring maths (`app/pipeline/`, `core/pipeline/`, `core/scoring/`).
+  `.factory/README.md` has the details.
+- These are risky and always wait, so change them only when the ticket asks for it: `.github/`, `.claude/`,
   `.factory/`, this file, `pom.xml`, removed tests, migrations that drop or rewrite data, login and security, email,
   and anything that can spend money.
 
