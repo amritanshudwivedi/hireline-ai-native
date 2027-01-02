@@ -217,7 +217,7 @@ class AgentFlowTest {
             }
         };
         PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, drops, interviews, candidates, prompts,
-                new StructuredLlmCall(exploding, noCache(), json), json);
+                new StructuredLlmCall(exploding, noCache(), json), json, null);
         AgentRun run = agent.startRun(goal).orElseThrow();
         assertThatThrownBy(() -> pipelineAgent.run(run.id())).isInstanceOf(AssertionError.class);
         AgentRun ended = agent.findRun(run.id()).orElseThrow();
@@ -243,7 +243,7 @@ class AgentFlowTest {
             }
         };
         PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, drops, interviews, candidates, prompts,
-                new StructuredLlmCall(scripted, noCache(), json), json);
+                new StructuredLlmCall(scripted, noCache(), json), json, null);
         AgentRun run = agent.startRun(goal).orElseThrow();
         pipelineAgent.run(run.id());
         return agent.findRun(run.id()).orElseThrow();

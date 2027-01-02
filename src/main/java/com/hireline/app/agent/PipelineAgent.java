@@ -4,9 +4,7 @@ import java.time.Instant;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -18,6 +16,8 @@ import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.app.pipeline.BarRelaxation;
 import com.hireline.app.pipeline.DropReport;
 import com.hireline.app.pipeline.PipelineForecast;
+import com.hireline.app.work.BackgroundWork;
+import com.hireline.app.work.PickUpDroppedWork;
 import com.hireline.core.agent.AgentCall;
 import com.hireline.core.agent.AgentRun;
 import com.hireline.core.port.AgentRepository;
@@ -50,10 +50,12 @@ public class PipelineAgent {
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
+    private final BackgroundWork work;
 
     public PipelineAgent(AgentRepository agent, PipelineForecast pipeline, BarRelaxation barRelaxation, DropReport drops,
                          InterviewRepository interviews, CandidateRepository candidates, PromptLibrary prompts,
-                         StructuredLlmCall llm, ObjectMapper json) {
+                         StructuredLlmCall llm, ObjectMapper json, BackgroundWork work) {
+        this.work = work;
         this.drops = drops;
         this.agent = agent;
         this.pipeline = pipeline;
@@ -66,18 +68,17 @@ public class PipelineAgent {
     }
 
     /** A run a restart cut off would stay RUNNING for ever and block the next one. */
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(PickUpDroppedWork.Found.class)
     public void failInterruptedRuns() {
-        int failed = agent.failInterrupted();
+        int failed = agent.failInterrupted(work.mine(BackgroundWork.Kind.AGENT_RUN));
         if (failed > 0) {
             log.info("Marked {} interrupted agent run(s) as failed", failed);
         }
     }
 
     /** Slow AI work never runs in a web request (design rule 5). */
-    @Async
     public void runInBackground(long runId) {
-        run(runId);
+        work.start(BackgroundWork.Kind.AGENT_RUN, runId, () -> run(runId));
     }
 
     /** Always ends the run: a run left RUNNING would block every later one on the goal until a restart. */

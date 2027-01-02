@@ -1,11 +1,13 @@
 """Tests for the files in deploy/. They need Docker: a k3s server starts in a container, runs the files and is thrown
 away. python3 -m unittest discover -s .github/scripts
 """
+import contextlib
 import json
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -19,6 +21,35 @@ INTERNET = ("1.1.1.1", 443)
 
 PROXY_LABELS = {"tailscale.com/parent-resource-type": "ingress", "tailscale.com/parent-resource": "hireline",
                 "tailscale.com/parent-resource-ns": "hireline"}
+
+# Asks for the health page through the pretend proxy about three times a second, however long an answer takes, until the
+# file /tmp/stop is there. Each answer is one line: its HTTP code, or 000 for none.
+ASK_ALL_THE_TIME = """
+rm -f /tmp/answers
+while [ ! -e /tmp/stop ]; do
+  curl --silent --output /dev/null --write-out '%{http_code}\n' --max-time 5 \
+    http://hireline.hireline:8080/actuator/health >> /tmp/answers &
+  sleep 0.3
+done
+wait
+"""
+
+# Applies for a job every 2 seconds, until the file /tmp/stop is there. Each application takes 12 seconds to send, so a
+# few are always halfway. Each is one line: its HTTP code.
+APPLY_SLOWLY = """
+rm -f /tmp/applied
+part() { printf -- '--cut\r\nContent-Disposition: form-data; name="%%s"\r\n\r\n%%s\r\n' "$1" "$2"; }
+n=0
+while [ ! -e /tmp/stop ]; do
+  n=$((n + 1))
+  { part name "Slow $n"; part email "slow$n@example.com"; part consent true; sleep 12
+    printf -- '--cut\r\nContent-Disposition: form-data; name="resume"; filename="slow.txt"\r\n\r\nSaaS sales\r\n--cut--\r\n'
+  } | curl --silent --output /dev/null --write-out '%%{http_code}\n' --request POST --upload-file - \
+    --header 'Content-Type: multipart/form-data; boundary=cut' http://hireline.hireline:8080/jobs/%s >> /tmp/applied &
+  sleep 2
+done
+wait
+"""
 
 # Starts the app with the demo's data, which has a job that takes applications.
 WITH_DEMO_DATA = """
@@ -99,6 +130,12 @@ class Cluster:
     def wait_until_started(cls):
         for what in ["statefulset/postgres", "deploy/mailpit", "deploy/hireline"]:
             cls.kubectl("-n", "hireline", "rollout", "status", what, "--timeout=300s")
+        # The old copy of the app stops after the new one is ready.
+        image.wait_until(lambda: len(cls.app_pods()) == 1, "The end of the old copy")
+
+    @classmethod
+    def app_pods(cls):
+        return [p for p in cls.get("pods")["items"] if p["metadata"]["labels"].get("app") == "hireline"]
 
     @classmethod
     def in_app(cls, script):
@@ -116,14 +153,20 @@ class DeployTest(Cluster, unittest.TestCase):
     def setUpClass(cls):
         name = f"hireline-test-{uuid.uuid4().hex[:8]}"
         cls.versions = [f"{name}-one", f"{name}-two"]
-        images = [f"{APP}:{version}" for version in cls.versions]
+        cls.late, cls.broken = f"{name}-late", f"{name}-broken"
+        images = [f"{APP}:{version}" for version in [*cls.versions, cls.late, cls.broken]]
         cls.addClassCleanup(subprocess.run, ["docker", "rmi", "--force", *images], stdout=subprocess.DEVNULL)
         cls.start_cluster()
         image.build(images[0], "owner/hireline", "abc123", ROOT)
-        image.docker("tag", *images)
+        for same in images[1:3]:
+            image.docker("tag", images[0], same)
+        subprocess.run(["docker", "build", "--tag", images[3], "-"], check=True, text=True,
+                       input=f'FROM {images[0]}\nENTRYPOINT ["false"]\n')
         with tempfile.TemporaryDirectory() as folder:
-            image.docker("save", "--output", f"{folder}/images.tar", *images)
-            image.docker("cp", f"{folder}/images.tar", f"{cls.cluster}:/images.tar")
+            # The late version is next to the others, but the cluster doesn't have it until a test adds it.
+            for file, inside in [("images", [*images[:2], images[3]]), ("late", [images[2]])]:
+                image.docker("save", "--output", f"{folder}/{file}.tar", *inside)
+                image.docker("cp", f"{folder}/{file}.tar", f"{cls.cluster}:/{file}.tar")
         try:
             cls.wait_for_cluster()
             image.wait_until(lambda: cls.tries("ctr", "images", "import", "/images.tar"), "The cluster's image store")
@@ -164,6 +207,86 @@ class DeployTest(Cluster, unittest.TestCase):
     def assert_blocked(self, namespace, who, address):
         # The cluster applies its rules a moment after a pod starts.
         image.wait_until(lambda: not self.reaches(namespace, who, address), f"A block between {who} and {address}")
+
+    def in_proxy(self, script):
+        return self.kubectl("-n", "tailscale", "exec", "proxy", "--", "bash", "-c", script)
+
+    @contextlib.contextmanager
+    def while_the_proxy_runs(self, *scripts):
+        """Runs scripts in the pretend proxy that stop, and finish what they began, when the file /tmp/stop is there."""
+        self.in_proxy("rm -f /tmp/stop")
+        running = [subprocess.Popen(["docker", "exec", self.cluster, "kubectl", "-n", "tailscale", "exec", "proxy", "--",
+                                     "bash", "-c", script]) for script in scripts]
+        try:
+            yield
+        finally:
+            self.in_proxy("touch /tmp/stop")
+            ended = [one.wait(timeout=60) for one in running]
+        self.assertEqual([0] * len(scripts), ended)
+
+    def assert_every_answer_was_a_success(self, seconds):
+        answers = self.in_proxy("cat /tmp/answers").split()
+        self.assertEqual({"200"}, set(answers), answers)
+        self.assertGreaterEqual(len(answers), 2 * seconds)
+
+    def waits_for(self, version):
+        """Why the pod that should run this version doesn't yet, and how often it was started again."""
+        for p in self.app_pods():
+            if p["spec"]["containers"][0]["image"].endswith(version):
+                for status in p["status"].get("containerStatuses", []):
+                    return status["state"].get("waiting", {}).get("reason"), status["restartCount"]
+        return None, 0
+
+    def test_the_app_answers_all_the_time_while_a_new_version_downloads_and_starts(self):
+        self.copy_files(self.versions[0])
+        self.start("demo")
+        job = self.sql("SELECT min(goal_id) FROM role_profile WHERE approved_at IS NOT NULL")
+        [old] = self.app_pods()
+
+        with self.while_the_proxy_runs(ASK_ALL_THE_TIME, APPLY_SLOWLY % job):
+            began = time.monotonic()
+            self.copy_files(self.late)
+            self.kubectl("apply", "-k", "/files/deploy")
+            image.wait_until(lambda: self.waits_for(self.late)[0] in ["ErrImagePull", "ImagePullBackOff"], "The download")
+            time.sleep(5)  # a slow download
+            self.assertIn(old["metadata"]["uid"], [p["metadata"]["uid"] for p in self.app_pods()])
+            image.docker("exec", self.cluster, "ctr", "images", "import", "/late.tar")
+            self.wait_until_started()
+            time.sleep(3)
+            seconds = time.monotonic() - began
+
+        self.assert_every_answer_was_a_success(seconds)
+        [new] = self.app_pods()
+        self.assertEqual(f"{APP}:{self.late}", new["spec"]["containers"][0]["image"])
+        # Every application arrived, those that were halfway when the old version was told to stop included.
+        applied = self.in_proxy("cat /tmp/applied").split()
+        self.assertEqual({"302"}, set(applied), applied)
+        slow = "FROM candidate WHERE email LIKE 'slow%@example.com'"
+        self.assertEqual(f"{len(applied)}|{len(applied)}", self.sql(f"SELECT count(*), count(DISTINCT email) {slow}"))
+        image.wait_until(lambda: self.sql("SELECT count(*) FROM email_message WHERE status = 'QUEUED'"
+                                          f" AND candidate_id IN (SELECT id {slow})") == "0", "The thank-you emails")
+        caught = json.loads(self.kubectl("-n", "hireline", "exec", "deploy/mailpit", "--", "wget", "-qO-",
+                                         "http://127.0.0.1:8025/api/v1/messages?limit=1000"))["messages"]
+        caught = [to["Address"] for message in caught for to in message["To"] if to["Address"].startswith("slow")]
+        self.assertEqual(sorted(f"slow{n + 1}@example.com" for n in range(len(applied))), sorted(caught))
+
+    def test_the_old_version_keeps_answering_when_the_new_one_cannot_start(self):
+        self.copy_files(self.versions[0])
+        self.start("deploy")
+        [old] = self.app_pods()
+        try:
+            with self.while_the_proxy_runs(ASK_ALL_THE_TIME):
+                began = time.monotonic()
+                self.copy_files(self.broken)
+                self.kubectl("apply", "-k", "/files/deploy")
+                image.wait_until(lambda: self.waits_for(self.broken)[1] >= 2, "The third try of the broken version")
+                seconds = time.monotonic() - began
+            self.assert_every_answer_was_a_success(seconds)
+            self.assertIn(old["metadata"]["uid"], [p["metadata"]["uid"] for p in self.app_pods()])
+        finally:
+            self.copy_files(self.versions[0])
+            self.start("deploy")
+        self.assertEqual([old["metadata"]["uid"]], [p["metadata"]["uid"] for p in self.app_pods()])
 
     def test_the_health_page_answers_the_tailscale_proxy(self):
         health = self.kubectl("-n", "tailscale", "exec", "proxy", "--", "curl", "--silent", "--fail",

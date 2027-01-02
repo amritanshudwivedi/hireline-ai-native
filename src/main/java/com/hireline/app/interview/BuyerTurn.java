@@ -11,16 +11,17 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.interview.TranscriptTurn;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.LlmRequest;
@@ -53,9 +54,11 @@ public class BuyerTurn {
     private final StructuredLlmCall llm;
     private final InterviewSettings settings;
     private final ObjectMapper json;
+    private final BackgroundWork work;
 
     public BuyerTurn(InterviewRepository interviews, InterviewSpecs specs, PromptLibrary prompts,
-                     StructuredLlmCall llm, InterviewSettings settings, ObjectMapper json) {
+                     StructuredLlmCall llm, InterviewSettings settings, ObjectMapper json, BackgroundWork work) {
+        this.work = work;
         this.interviews = interviews;
         this.specs = specs;
         this.prompts = prompts;
@@ -64,15 +67,14 @@ public class BuyerTurn {
         this.json = json;
     }
 
-    @Async
     public void replyInBackground(long interviewId) {
-        reply(interviewId);
+        work.start(BackgroundWork.Kind.BUYER_REPLY, interviewId, () -> reply(interviewId));
     }
 
     void reply(long interviewId) {
         Interview interview = interviews.find(interviewId).orElse(null);
-        if (interview == null) {
-            return;
+        if (interview == null || interview.status() != InterviewStatus.IN_PROGRESS || !interview.awaitingBuyer()) {
+            return; // answered already, or ended
         }
         InterviewStage stage = InterviewStage.afterCandidateMessage((int) interview.candidateTurns(),
                 settings.maxCandidateTurns());

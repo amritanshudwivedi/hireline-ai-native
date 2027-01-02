@@ -15,9 +15,13 @@ metadata:
   name: hireline
 spec:
   replicas: 1
-  # The old version stops before the new one starts: the app assumes a single instance (README, "Assumptions").
+  # The old version answers until the new one is ready, so two copies run side by side for a short while (README,
+  # "Assumptions"). Both settings are written out, so that going back to a version that stopped first still works.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: hireline
@@ -26,6 +30,9 @@ spec:
       labels:
         app: hireline
     spec:
+      # Time for the old version to stop: 5 seconds (below), then up to 30 for an email that is being sent, 30 for
+      # requests that are running, 25 for AI work and a few to close.
+      terminationGracePeriodSeconds: 100
       # No login to the cluster.
       automountServiceAccountToken: false
       # Without this the cluster adds HIRELINE_... variables, which Spring could read as settings.
@@ -60,6 +67,11 @@ spec:
               value: fake
           ports:
             - containerPort: 8080
+          # The cluster needs a moment to send new requests to the new version only. Until then the old one answers.
+          lifecycle:
+            preStop:
+              exec:
+                command: [sleep, "5"]
           # Up to five minutes for the first start and its database changes.
           startupProbe:
             httpGet:

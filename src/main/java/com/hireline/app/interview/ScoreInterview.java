@@ -9,7 +9,6 @@ import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -17,12 +16,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.email.RecruiterAlerts;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.interview.CandidateInput;
 import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewDecision;
 import com.hireline.core.interview.InterviewEvidence;
 import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.interview.ScoringStatus;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.interview.SkillScore;
 import com.hireline.core.interview.TranscriptTurn;
@@ -50,9 +51,11 @@ public class ScoreInterview {
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
     private final RecruiterAlerts alerts;
+    private final BackgroundWork work;
 
     public ScoreInterview(InterviewRepository interviews, InterviewSpecs specs, PromptLibrary prompts,
-                          StructuredLlmCall llm, ObjectMapper json, RecruiterAlerts alerts) {
+                          StructuredLlmCall llm, ObjectMapper json, RecruiterAlerts alerts, BackgroundWork work) {
+        this.work = work;
         this.alerts = alerts;
         this.interviews = interviews;
         this.specs = specs;
@@ -61,14 +64,16 @@ public class ScoreInterview {
         this.json = json;
     }
 
-    @Async
     public void scoreInBackground(long interviewId) {
-        score(interviewId);
+        work.start(BackgroundWork.Kind.INTERVIEW_SCORING, interviewId, () -> score(interviewId));
     }
 
     void score(long interviewId) {
         try {
             Interview interview = interviews.find(interviewId).orElseThrow();
+            if (interview.scoringStatus() != ScoringStatus.SCORING) {
+                return; // scored already
+            }
             InterviewSpec spec = specs.forInterview(interview);
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), instructions(prompt.text(), spec),

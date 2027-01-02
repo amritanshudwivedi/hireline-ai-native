@@ -2,6 +2,7 @@ package com.hireline.core.port;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 
 import com.hireline.core.candidate.RejectionFeedbackDraft;
 
@@ -22,8 +23,8 @@ public interface RejectionFeedbackDrafts {
 
     void markFailed(long candidateId, UUID run, String error);
 
-    /** At startup: a draft the restart cut off is FAILED, so the recruiter can press Draft again. */
-    int failInterrupted();
+    /** A draft a restart cut off is FAILED, so the recruiter can press Draft again; not for the candidates given. */
+    int failInterrupted(Set<Long> stillRunning);
 
     /** On every stage move: a draft is for the stage it was written in. */
     void delete(long candidateId);

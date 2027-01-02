@@ -8,7 +8,6 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -17,6 +16,8 @@ import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.app.work.BackgroundWork;
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.goal.Intake;
 import com.hireline.core.interview.InterviewSpec;
@@ -54,10 +55,12 @@ public class DraftRoleProfile {
     private final RoundPlans roundPlans;
     private final ObjectMapper json;
     private final CompanyContext company;
+    private final BackgroundWork work;
 
     public DraftRoleProfile(GoalRepository goals, RoleProfileRepository profiles, PromptLibrary prompts,
                             StructuredLlmCall llm, TransactionTemplate tx, RoundPlans roundPlans, ObjectMapper json,
-                            CompanyContext company) {
+                            CompanyContext company, BackgroundWork work) {
+        this.work = work;
         this.json = json;
         this.company = company;
         this.roundPlans = roundPlans;
@@ -69,14 +72,16 @@ public class DraftRoleProfile {
     }
 
     /** Returns at once; the goal moves to DONE or FAILED when done (design rule 5). */
-    @Async
     public void draftInBackground(long goalId) {
-        draft(goalId);
+        work.start(BackgroundWork.Kind.PROFILE_DRAFT, goalId, () -> draft(goalId));
     }
 
     void draft(long goalId) {
         try {
             HiringGoal goal = goals.find(goalId).orElseThrow();
+            if (goal.aiDraftStatus() != AiDraftStatus.DRAFTING) {
+                return; // drafted already
+            }
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             Optional<RoleProfile> before = profiles.findLatest(goalId);
             CompanyContext.Snapshot docs = company.snapshot(); // one read: the audit names exactly what the AI saw

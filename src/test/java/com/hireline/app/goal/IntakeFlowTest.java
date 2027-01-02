@@ -153,7 +153,7 @@ class IntakeFlowTest {
         goals.moveIntake(id, AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, new Intake(four, "v1", "fake"));
         LlmClient alwaysAsks = fixed("{\"done\": false, \"question\": \"Q5?\", \"why\": \"w\"}");
         AskIntakeQuestions keen = new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(alwaysAsks, noCache(), json),
-                drafter, json, company);
+                drafter, json, company, null);
         keen.ask(id);
         assertThat(goals.find(id).orElseThrow().intake().questions()).hasSize(5);
         answerIntake.submit(id, 5, "An answer", AnswerIntake.Action.ANSWER); // the fifth answer: no sixth question
@@ -168,7 +168,7 @@ class IntakeFlowTest {
         Intake one = new Intake(List.of(new Intake.Question("Which cities?", "w", "Pune")), "v1", "fake");
         goals.moveIntake(id, AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, one);
         LlmClient repeats = fixed("{\"done\": false, \"question\": \"Which cities?\", \"why\": \"w\"}");
-        new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(repeats, noCache(), json), drafter, json, company).ask(id);
+        new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(repeats, noCache(), json), drafter, json, company, null).ask(id);
         waitFor(id, AiDraftStatus.DONE);
         assertThat(profiles.findLatest(id).orElseThrow().intake()).isEqualTo(one);
     }

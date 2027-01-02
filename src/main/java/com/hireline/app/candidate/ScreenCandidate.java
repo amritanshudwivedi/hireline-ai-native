@@ -8,12 +8,12 @@ import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.port.CandidateRepository;
@@ -55,10 +55,12 @@ public class ScreenCandidate {
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final TransactionTemplate tx;
+    private final BackgroundWork work;
 
     public ScreenCandidate(CandidateRepository candidates, ResumeFactRepository facts, ResumeScoreRepository scores,
                            RoleProfileRepository profiles, PromptLibrary prompts, StructuredLlmCall llm,
-                           TransactionTemplate tx) {
+                           TransactionTemplate tx, BackgroundWork work) {
+        this.work = work;
         this.candidates = candidates;
         this.facts = facts;
         this.scores = scores;
@@ -69,9 +71,8 @@ public class ScreenCandidate {
     }
 
     /** Returns at once; the candidate moves to DONE or FAILED when done (design rule 5). */
-    @Async
     public void screenInBackground(long candidateId) {
-        screen(candidateId);
+        work.start(BackgroundWork.Kind.SCREENING, candidateId, () -> screen(candidateId));
     }
 
     void screen(long candidateId) {

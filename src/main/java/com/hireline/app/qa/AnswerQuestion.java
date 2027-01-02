@@ -6,13 +6,13 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.port.CandidateQuestionRepository;
@@ -43,9 +43,12 @@ public class AnswerQuestion {
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
     private final PassToRecruiter passToRecruiter;
+    private final BackgroundWork work;
 
     AnswerQuestion(CandidateQuestionRepository questions, CandidateRepository candidates, QaSources sources,
-                   PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json, PassToRecruiter passToRecruiter) {
+                   PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json, PassToRecruiter passToRecruiter,
+                   BackgroundWork work) {
+        this.work = work;
         this.passToRecruiter = passToRecruiter;
         this.questions = questions;
         this.candidates = candidates;
@@ -55,9 +58,8 @@ public class AnswerQuestion {
         this.json = json;
     }
 
-    @Async
     public void answerInBackground(long questionId) {
-        answer(questionId);
+        work.start(BackgroundWork.Kind.CANDIDATE_QUESTION, questionId, () -> answer(questionId));
     }
 
     void answer(long questionId) {

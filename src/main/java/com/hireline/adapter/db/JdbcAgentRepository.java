@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -66,11 +68,13 @@ class JdbcAgentRepository implements AgentRepository {
     }
 
     @Override
-    public int failInterrupted() {
+    public int failInterrupted(Set<Long> stillRunning) {
         return jdbc.sql("""
                 UPDATE agent_run SET status = 'FAILED', stop_reason = 'Interrupted by a restart.', finished_at = now()
-                WHERE status = 'RUNNING'
-                """).update();
+                WHERE status = 'RUNNING' AND id <> ALL (CAST(string_to_array(:stillRunning, ',') AS bigint[]))
+                """)
+                .param("stillRunning", stillRunning.stream().map(String::valueOf).collect(Collectors.joining(",")))
+                .update();
     }
 
     @Override

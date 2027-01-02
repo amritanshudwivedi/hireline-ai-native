@@ -6,9 +6,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -18,6 +16,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hireline.app.goal.RoundPlans;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
+import com.hireline.app.work.PickUpDroppedWork;
 import com.hireline.core.manager.ManagerCall;
 import com.hireline.core.manager.ManagerDecision;
 import com.hireline.core.manager.ManagerTurn;
@@ -59,11 +59,13 @@ public class ManagerAssistant {
     private final Finalists finalists;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
+    private final BackgroundWork work;
 
     public ManagerAssistant(ManagerRepository manager, CandidateRepository candidates, RoleProfileRepository profiles,
                             ResumeFactRepository facts, InterviewRepository interviews, RoundFeedbackRepository feedback,
                             PromptLibrary prompts, StructuredLlmCall llm, RoundPlans roundPlans, Finalists finalists,
-                            ObjectMapper json) {
+                            ObjectMapper json, BackgroundWork work) {
+        this.work = work;
         this.roundPlans = roundPlans;
         this.finalists = finalists;
         this.manager = manager;
@@ -78,17 +80,16 @@ public class ManagerAssistant {
     }
 
     /** A turn a restart cut off would block the chat for ever (one answer at a time). */
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(PickUpDroppedWork.Found.class)
     public void failInterruptedTurns() {
-        int failed = manager.failInterrupted();
+        int failed = manager.failInterrupted(work.mine(BackgroundWork.Kind.MANAGER_ANSWER));
         if (failed > 0) {
             log.info("Marked {} interrupted hiring manager answer(s) as failed", failed);
         }
     }
 
-    @Async
     public void answerInBackground(long turnId) {
-        answer(turnId);
+        work.start(BackgroundWork.Kind.MANAGER_ANSWER, turnId, () -> answer(turnId));
     }
 
     /** Always ends the turn, so the chat is never blocked. */

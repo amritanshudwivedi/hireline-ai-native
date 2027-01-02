@@ -14,13 +14,13 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.RejectionFeedback;
@@ -66,10 +66,12 @@ public class DraftRejectionFeedback {
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
+    private final BackgroundWork work;
 
     public DraftRejectionFeedback(RejectionFeedbackDrafts drafts, CandidateRepository candidates, GoalRepository goals,
                                   RoleProfileRepository profiles, ResumeFactRepository facts, InterviewRepository interviews,
-                                  PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json) {
+                                  PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json, BackgroundWork work) {
+        this.work = work;
         this.drafts = drafts;
         this.candidates = candidates;
         this.goals = goals;
@@ -104,9 +106,14 @@ public class DraftRejectionFeedback {
                 || candidates.find(candidateId).map(c -> hash(input(c, null).facts()).equals(d.inputHash())).orElse(false));
     }
 
-    @Async
-    public void draftInBackground(long candidateId, UUID run) {
-        draft(candidateId, run);
+    /** Starts a new draft and writes it in the background, if it is offered and none is being written now. */
+    public void draftInBackground(long candidateId) {
+        work.saveAndStart(() -> {
+            Optional<UUID> started = start(candidateId);
+            started.ifPresent(run -> work.start(BackgroundWork.Kind.REJECTION_FEEDBACK, candidateId,
+                    () -> draft(candidateId, run)));
+            return started;
+        });
     }
 
     void draft(long candidateId, UUID run) {

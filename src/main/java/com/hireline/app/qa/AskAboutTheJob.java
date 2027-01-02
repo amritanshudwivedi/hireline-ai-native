@@ -4,10 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.event.EventListener;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.work.BackgroundWork;
+import com.hireline.app.work.PickUpDroppedWork;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.goal.HiringGoal;
@@ -93,9 +94,11 @@ public class AskAboutTheJob {
     private final GoalRepository goals;
     private final CandidateQuestionRepository questions;
     private final AnswerQuestion answerer;
+    private final BackgroundWork work;
 
     public AskAboutTheJob(CandidateRepository candidates, GoalRepository goals, CandidateQuestionRepository questions,
-                          AnswerQuestion answerer) {
+                          AnswerQuestion answerer, BackgroundWork work) {
+        this.work = work;
         this.candidates = candidates;
         this.goals = goals;
         this.questions = questions;
@@ -163,9 +166,10 @@ public class AskAboutTheJob {
         return questions.findByCandidate(candidateId);
     }
 
-    /** A restart while the AI was answering: answer again (a separate call through the proxy keeps it @Async). */
-    @EventListener(ApplicationReadyEvent.class)
+    /** A restart while the AI was answering: answer again. */
+    @EventListener(PickUpDroppedWork.Found.class)
     void afterRestart() {
-        questions.findAnswering().forEach(q -> answerer.answerInBackground(q.id()));
+        questions.findAnswering().stream().filter(q -> !work.isMine(BackgroundWork.Kind.CANDIDATE_QUESTION, q.id()))
+                .forEach(q -> answerer.answerInBackground(q.id()));
     }
 }
