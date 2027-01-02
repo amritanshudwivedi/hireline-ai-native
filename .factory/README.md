@@ -3,11 +3,24 @@
 1. **Ticket:** an issue with a "Done when" list. The label `build` starts it.
 2. **Build:** Claude writes the tests and the change on its own branch and opens a pull request.
 3. **Check:** `.github/workflows/checks.yml` runs the tests, the browser tests and the reviews listed in `profile.json`.
-4. **Owner:** `.github/workflows/owner-gate.yml` holds risky changes until the owner approves.
+4. **Owner:** `.github/workflows/owner-gate.yml` holds every change until the owner approves, except
+   the short list below.
 5. **Merge:** GitHub merges once the "Factory gate" and "Owner gate" checks pass. `.github/rulesets/main.json` is a copy
    of that rule, ready to import in the repo's settings.
 
-While `ownerApproval.everyChange` in `profile.json` is `true`, every change waits for the owner.
+## What merges without the owner
+
+`ownerApproval.everyChange` in `profile.json` is `false`, so a pull request merges without the owner when every file in
+it is on this short list:
+
+- page designs: `src/main/resources/templates/` and `src/main/resources/static/`
+- documents: `docs/` and the main `README.md`
+- new or changed Java tests in `src/test/`, as long as no test is removed, renamed, moved or skipped
+- the forecast and scoring maths: the Java files directly in `app/pipeline/`, `core/pipeline/` and `core/scoring/`
+
+One file outside the list is enough to make the whole change wait, and so is a new folder that nobody has listed. The
+list is `ownerApproval.withoutOwner` in `profile.json`. `owner_gate.py` and `ownerApproval.extraPaths` still hold risky
+files, such as `docs/CLAUDE.md`, even inside a folder on the list. Set `everyChange` to `true` to make every change wait.
 
 ## GitHub settings it depends on
 

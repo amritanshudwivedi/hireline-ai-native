@@ -8,14 +8,18 @@ import re
 import subprocess
 import sys
 
-# The floor for every product. A profile can add paths to it, never remove one.
+# The floor for every product. A profile can add paths to it, never remove one. A file that passes it still waits unless
+# the profile's short list, withoutOwner, names it.
 FACTORY = re.compile(r"^(\.github/|\.claude/|\.factory/|\.mvn/|\.gitattributes$|\.mcp\.json$|mvnw|(.*/)?(CLAUDE|AGENTS)(\.local)?\.md$)")
 LIBRARIES = re.compile(r"(^|/)pom\.xml$")
 TESTS = re.compile(r"^src/test/")
 MIGRATIONS = re.compile(r"^src/main/resources/db/migration/")
 SECURITY = re.compile(r"(security|login|logout|auth|csrf|password|credential|secret)", re.I)
 TEST_MARK = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
-SKIP_MARK = re.compile(r"@Disabled|@EnabledIf|@DisabledIf|assume(True|False|That)\s*\(")
+TEST_NAME = re.compile(r"\bvoid\s+(\w+)\s*\(")
+COMMENT = re.compile(r"\s*(//|/\*|\*)")
+# The last part is a comment that stays open, which can hide the tests below it.
+SKIP_MARK = re.compile(r"@[\w.]*(Disabled|Enabled|Ignore)|assum(e(True|False|That)|ingThat)\s*\(|^\s*/\*(?!\*|.*\*/)")
 DESTRUCTIVE = re.compile(r"\b(drop|truncate|delete|update|rename|alter\s+column|do\s+\$)", re.I)
 
 
@@ -27,6 +31,7 @@ def reasons(files, profile, same_repo):
     if profile["ownerApproval"]["everyChange"]:
         found.append("the profile says every change waits, for now")
     extra = [re.compile(p) for p in profile["ownerApproval"].get("extraPaths", [])]
+    safe = [re.compile(p) for p in profile["ownerApproval"].get("withoutOwner", [])]
     marks = 0
     for f in files:
         paths = [p for p in (f["filename"], f.get("previous_filename")) if p]
@@ -43,14 +48,21 @@ def reasons(files, profile, same_repo):
                 found.append(f"it touches login or security: {path}")
             if any(p.search(path) for p in extra):
                 found.append(f"the profile lists this file: {path}")
+            if not any(p.search(path) for p in safe):
+                found.append(f"it is not on the short list of safe changes: {path}")
         if any(TESTS.search(p) for p in paths):
             if f["status"] == "removed":
                 found.append(f"it removes a test file: {name}")
+            elif f["status"] == "renamed":
+                found.append(f"it moves a test file, which can stop its tests from running: {name}")
             elif patch is None and f["changes"]:
                 found.append(f"the change to a test file is too big to read here: {name}")
             if any(SKIP_MARK.search(l) for l in added):
                 found.append(f"it may skip a test: {name}")
-            marks += sum(len(TEST_MARK.findall(l)) for l in added) - sum(len(TEST_MARK.findall(l)) for l in removed)
+            now, before = ("\n".join(l for l in lines if not COMMENT.match(l)) for lines in (added, removed))
+            marks += len(TEST_MARK.findall(now)) - len(TEST_MARK.findall(before))
+            for gone in sorted(set(TEST_NAME.findall(before)) - set(TEST_NAME.findall(now))):
+                found.append(f"it may remove a test: {gone} in {name}")
         if any(MIGRATIONS.search(p) for p in paths):
             if f["status"] != "added":
                 found.append(f"it changes a database change that already exists: {name}")

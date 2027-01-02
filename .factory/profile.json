@@ -5,7 +5,14 @@
     "browserTest": "mvn -B -ntp -Pe2e test"
   },
   "ownerApproval": {
-    "everyChange": true,
+    "everyChange": false,
+    "withoutOwner": [
+      "^src/main/resources/(templates|static)/",
+      "^docs/",
+      "^README\\.md$",
+      "^src/test/(e2e/)?java/com/hireline/.+\\.java$",
+      "^src/main/java/com/hireline/(app/pipeline|core/(pipeline|scoring))/[^/]+\\.java$"
+    ],
     "extraPaths": [
       "^src/main/java/com/hireline/(adapter|app|core)/email/",
       "^src/main/java/com/hireline/(adapter|app|core)/llm/",
