@@ -8,6 +8,10 @@
     "everyChange": false,
     "extraPaths": [
       "(?i)^src/main/java/.*(mail|llm|provider)",
+      "^src/main/java/com/hireline/app/(?!(company|pipeline|usage)/)",
+      "^src/main/java/com/hireline/core/(agent/|manager/|candidate/CandidateQuestion\\.|goal/Intake\\.)",
+      "^src/main/java/com/hireline/adapter/web/(\\w+Controller|RequestLog)\\.java$",
+      "^src/main/java/com/hireline/adapter/db/Jdbc(Booking|Candidate\\w*|Interview\\w*|Manager)Repository\\.java$",
       "^src/main/resources/(email|prompts)/",
       "^src/main/resources/application[^/]*\\.ya?ml$",
       "^docker-compose\\.yml$",

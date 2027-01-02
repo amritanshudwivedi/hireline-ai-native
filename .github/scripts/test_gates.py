@@ -1,5 +1,6 @@
 """Tests for the owner gate and the review verdict: python3 -m unittest discover -s .github/scripts"""
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -74,13 +75,30 @@ class RealProfileTest(unittest.TestCase):
             java + "core/port/LlmClient.java", java + "adapter/db/JdbcLlmCache.java",
             java + "adapter/db/JdbcProviderChoiceStore.java", resources + "prompts/intake-turn.v2.md",
             resources + "application.yml", resources + "application-demo.yml", "docker-compose.yml", ".env.example",
+            # The limits on paid AI calls.
+            java + "core/agent/AgentCall.java", java + "core/manager/ManagerCall.java",
+            java + "core/candidate/CandidateQuestion.java", java + "core/goal/Intake.java",
+            # A new use case waits until someone decides it is harmless.
+            java + "app/somethingnew/DoIt.java",
         ]:
             self.assertTrue(self.waits(change(name)), name)
         self.assertTrue(self.waits(change(TEST, "removed", "-x")))
         self.assertTrue(self.waits(change(MIGRATION, "added", "+DROP TABLE a;")))
 
+    def test_all_code_that_calls_the_ai_sends_email_or_checks_a_private_link_waits(self):
+        """Reads the source, so a new caller in a place the profile doesn't cover fails here."""
+        risky = re.compile(
+            r"import com\.hireline\.(app\.(llm|email)\.|core\.port\.(LlmClient|FallbackLlm|EmailOutbox|EmailSender);)"
+            r"|InBackground\(|@PathVariable[^,)]*token|\btoken = :", re.I)
+        found = [p.relative_to(ROOT).as_posix() for p in (ROOT / "src/main/java").rglob("*.java")
+                 if risky.search(p.read_text())]
+        self.assertGreater(len(found), 40)
+        self.assertEqual([], [name for name in found if not self.waits(change(name))])
+
     def test_ordinary_changes_do_not_wait(self):
-        for name in [CODE, "src/main/resources/templates/goals/view.html", "docs/product-rules.md", "README.md"]:
+        for name in [CODE, "src/main/java/com/hireline/core/candidate/StageRules.java",
+                     "src/main/java/com/hireline/adapter/db/JdbcStageEventRepository.java",
+                     "src/main/resources/templates/goals/view.html", "docs/product-rules.md", "README.md"]:
             self.assertFalse(self.waits(change(name)), name)
 
     def test_the_readme_says_what_the_switch_is_set_to(self):
