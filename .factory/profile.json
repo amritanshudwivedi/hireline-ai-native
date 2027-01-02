@@ -5,10 +5,10 @@
     "browserTest": "mvn -B -ntp -Pe2e test"
   },
   "ownerApproval": {
-    "everyChange": true,
+    "everyChange": false,
     "extraPaths": [
-      "^src/main/java/com/hireline/(adapter|app|core)/email/",
-      "^src/main/java/com/hireline/(adapter|app|core)/llm/",
+      "(?i)^src/main/java/.*(mail|llm|provider)",
+      "^src/main/resources/(email|prompts)/",
       "^src/main/resources/application[^/]*\\.ya?ml$",
       "^docker-compose\\.yml$",
       "^\\.env\\.example$"

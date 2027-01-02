@@ -7,7 +7,9 @@
 5. **Merge:** GitHub merges once the "Factory gate" and "Owner gate" checks pass. `.github/rulesets/main.json` is a copy
    of that rule, ready to import in the repo's settings.
 
-While `ownerApproval.everyChange` in `profile.json` is `true`, every change waits for the owner.
+`ownerApproval.everyChange` in `profile.json` is `false`, so only risky changes wait for the owner: the ones listed
+under "Limits" in `CLAUDE.md`. `owner_gate.py` and `ownerApproval.extraPaths` in `profile.json` find them by file path
+and content. Set `everyChange` to `true` to make every change wait.
 
 ## GitHub settings it depends on
 
