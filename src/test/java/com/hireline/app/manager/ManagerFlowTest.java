@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -291,7 +292,7 @@ class ManagerFlowTest {
         // One answer at a time; a restart frees a cut-off one.
         ManagerTurn held = manager.startTurn(goal, "first").orElseThrow();
         assertThatThrownBy(() -> send.send(goal, "second")).hasMessageContaining("still answering");
-        assertThat(manager.failInterrupted()).isGreaterThanOrEqualTo(1);
+        assertThat(manager.failInterrupted(Set.of())).isGreaterThanOrEqualTo(1);
         assertThat(manager.findTurn(held.id()).orElseThrow().status()).isEqualTo(ManagerTurn.Status.FAILED);
 
         // A handle it was not given, a reason that is not the manager's words, and a proposal before any list: refused.
@@ -422,7 +423,7 @@ class ManagerFlowTest {
             }
         };
         ManagerAssistant assistant = new ManagerAssistant(manager, candidates, profiles, facts, interviews, feedback,
-                prompts, new StructuredLlmCall(client, noCache, json), roundPlans, finalists, json);
+                prompts, new StructuredLlmCall(client, noCache, json), roundPlans, finalists, json, null);
         ManagerTurn turn = manager.startTurn(goal, message).orElseThrow();
         assistant.answer(turn.id());
         return manager.findTurn(turn.id()).orElseThrow();

@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Import;
         // Tests run the sender themselves, never redirect to a real inbox, and never reach a mail server.
         "hireline.mail.send-every=1h",
         "hireline.interview.check-every=1h",
+        "hireline.work.look-every=1h", // tests leave work unfinished on purpose
         "hireline.mail.redirect-to=",
         "spring.mail.host=localhost",
         // Bind to 127.0.0.1, where the test client connects: other local apps listen on random 127.0.0.1-only

@@ -2,6 +2,7 @@ package com.hireline.core.port;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.manager.ManagerDecision;
@@ -31,8 +32,8 @@ public interface ManagerRepository {
      */
     int forget(long candidateId, long goalId, String name);
 
-    /** At startup: a turn the restart cut off is FAILED, so the manager can ask again. */
-    int failInterrupted();
+    /** A turn a restart cut off is FAILED, so the manager can ask again; not the ids that are still running. */
+    int failInterrupted(Set<Long> stillRunning);
 
     /** Empty when the same proposal is already waiting. */
     Optional<ManagerDecision> propose(long goalId, long candidateId, long turnId, ManagerDecision.Kind decision, String reason,

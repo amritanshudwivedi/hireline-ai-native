@@ -6,13 +6,13 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.company.CompanyContext;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.goal.Intake;
@@ -42,9 +42,11 @@ public class AskIntakeQuestions {
     private final DraftRoleProfile drafter;
     private final ObjectMapper json;
     private final CompanyContext company;
+    private final BackgroundWork work;
 
     public AskIntakeQuestions(GoalRepository goals, PromptLibrary prompts, StructuredLlmCall llm, DraftRoleProfile drafter,
-                              ObjectMapper json, CompanyContext company) {
+                              ObjectMapper json, CompanyContext company, BackgroundWork work) {
+        this.work = work;
         this.company = company;
         this.goals = goals;
         this.prompts = prompts;
@@ -53,9 +55,8 @@ public class AskIntakeQuestions {
         this.json = json;
     }
 
-    @Async
     public void askInBackground(long goalId) {
-        ask(goalId);
+        work.start(BackgroundWork.Kind.INTAKE_QUESTION, goalId, () -> ask(goalId));
     }
 
     void ask(long goalId) {

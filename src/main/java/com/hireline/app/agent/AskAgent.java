@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.pipeline.PipelineForecast;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.agent.AgentRun;
 import com.hireline.core.port.AgentRepository;
 
@@ -14,8 +15,10 @@ public class AskAgent {
     private final AgentRepository agent;
     private final PipelineForecast pipeline;
     private final PipelineAgent pipelineAgent;
+    private final BackgroundWork work;
 
-    public AskAgent(AgentRepository agent, PipelineForecast pipeline, PipelineAgent pipelineAgent) {
+    public AskAgent(AgentRepository agent, PipelineForecast pipeline, PipelineAgent pipelineAgent, BackgroundWork work) {
+        this.work = work;
         this.agent = agent;
         this.pipeline = pipeline;
         this.pipelineAgent = pipelineAgent;
@@ -25,9 +28,11 @@ public class AskAgent {
         if (pipeline.forecast(goalId).isEmpty()) {
             throw new InvalidInputException("Approve the role profile first: the agent needs a forecast to look at.");
         }
-        AgentRun run = agent.startRun(goalId)
-                .orElseThrow(() -> new InvalidInputException("The agent is already looking at this goal."));
-        pipelineAgent.runInBackground(run.id());
-        return run;
+        return work.saveAndStart(() -> {
+            AgentRun run = agent.startRun(goalId)
+                    .orElseThrow(() -> new InvalidInputException("The agent is already looking at this goal."));
+            pipelineAgent.runInBackground(run.id());
+            return run;
+        });
     }
 }

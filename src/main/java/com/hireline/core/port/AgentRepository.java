@@ -2,6 +2,7 @@ package com.hireline.core.port;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import com.hireline.core.agent.AgentAction;
 import com.hireline.core.agent.AgentRun;
@@ -21,8 +22,8 @@ public interface AgentRepository {
     void finishRun(long runId, AgentRun.Status status, int steps, String stopReason, String summary, String traceJson,
                    String promptVersion, String model);
 
-    /** At startup: runs a restart cut off are marked FAILED. */
-    int failInterrupted();
+    /** Runs a restart cut off are marked FAILED, except the ids that are still running. */
+    int failInterrupted(Set<Long> stillRunning);
 
     /** Saved as PROPOSED; empty if the same proposal is already waiting on this goal. */
     Optional<AgentAction> propose(long runId, long goalId, AgentAction.Proposal proposal);

@@ -2,11 +2,11 @@ package com.hireline.app.interviewer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.candidate.RoundFeedback;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
@@ -29,16 +29,18 @@ public class SummarizeRound {
     private final RoundFeedbackRepository feedback;
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
+    private final BackgroundWork work;
 
-    public SummarizeRound(RoundFeedbackRepository feedback, PromptLibrary prompts, StructuredLlmCall llm) {
+    public SummarizeRound(RoundFeedbackRepository feedback, PromptLibrary prompts, StructuredLlmCall llm,
+                          BackgroundWork work) {
+        this.work = work;
         this.feedback = feedback;
         this.prompts = prompts;
         this.llm = llm;
     }
 
-    @Async
     public void summarizeInBackground(long feedbackId) {
-        summarize(feedbackId);
+        work.start(BackgroundWork.Kind.ROUND_SUMMARY, feedbackId, () -> summarize(feedbackId));
     }
 
     void summarize(long feedbackId) {

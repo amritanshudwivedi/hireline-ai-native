@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -153,7 +154,7 @@ class StageEmailsTest {
         jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '10 minutes' WHERE candidate_id = :id")
                 .param("id", id).update();
         assertThat(draftFeedback.current(id).orElseThrow().status()).as("slow, not stuck").isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
-        feedbackDrafts.failInterrupted();
+        feedbackDrafts.failInterrupted(Set.of());
         assertThat(http.getForObject("/candidates/" + id + "/rejection-feedback", String.class)).contains("\"FAILED\"");
         assertThat(draftFeedback.start(id)).isPresent();
     }

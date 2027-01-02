@@ -278,7 +278,7 @@ class CandidateQnaFlowTest {
         AnswerQuestion answering = new AnswerQuestion(questions, candidates, sources,
                 context.getBean(com.hireline.core.port.PromptLibrary.class),
                 context.getBean(com.hireline.app.llm.StructuredLlmCall.class),
-                context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class), failing);
+                context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class), failing, null);
         CandidateQuestion asked = questions.add(candidate.id(), "What is the salary for this role?").orElseThrow();
         answering.answer(asked.id());
         CandidateQuestion after = questions.find(asked.id()).orElseThrow();

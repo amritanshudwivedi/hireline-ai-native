@@ -171,8 +171,10 @@ kubectl -n hireline get ingress hireline               # shows the address, http
   with it. To change it: `kubectl -n hireline edit configmap hireline`, then
   `kubectl -n hireline rollout restart deployment/hireline`.
 - **A new version:** let the server fetch it (next section), or change `newTag` and run `kubectl apply -k deploy` again.
-  The app is away while the new version starts. The database and the uploaded resumes are on volumes of their own and
-  stay. `kubectl delete namespace hireline` deletes everything, them too.
+  The old version keeps answering until the new one is ready, and stays when the new one can't start. Both run for a
+  short while, so the server needs room for a second copy: 768 MB of memory, or the new version waits until there is. The
+  database and the uploaded resumes are on volumes of their own and stay. `kubectl delete namespace hireline` deletes
+  everything, them too.
 - **Reading the emails:** `kubectl -n hireline port-forward svc/mailpit 8025`, then http://localhost:8025 on that
   machine. Mailpit forgets them when it restarts.
 - **Who can open it:** the devices your tailnet's access rules let in, and whoever can log in to the server. The
@@ -350,7 +352,11 @@ flowchart LR
 - A recruiter runs the app; the hiring manager uses the same pages for the intake and the approval, and their own
   chat link to shortlist. There is no
   login, so the audit records the role, not the person.
-- One company, one app instance. The startup catch-up job and the email sender assume a single instance.
+- One company, and one copy of the app, or two for a short while when a new version takes over. The new copy leaves the
+  old one's AI work alone and picks up what it dropped once it is gone; each email goes out once, whichever copy sends it.
+  What still assumes one copy: dropped work is picked up only when no other copy runs, so it would wait for ever next to a
+  copy that stays; one-time page messages ("3 resumes uploaded") and the demo's sample answers are in one copy's memory,
+  so they can go missing at the switch; and the uploads volume works on one server only.
 - The 73 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
 - The hiring company, Medibook Labs, is made up; its documents are samples. In a real product, interviewers, teams
   and the company profile would come from the HR system rather than being typed in.

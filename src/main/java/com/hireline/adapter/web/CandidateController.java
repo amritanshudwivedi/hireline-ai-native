@@ -169,7 +169,7 @@ class CandidateController {
     @PostMapping("/candidates/{id}/rejection-feedback")
     @ResponseBody
     FeedbackDraftView draftRejectionFeedback(@PathVariable long id) {
-        draftFeedback.start(id).ifPresent(run -> draftFeedback.draftInBackground(id, run));
+        draftFeedback.draftInBackground(id);
         return feedbackDraft(id);
     }
 

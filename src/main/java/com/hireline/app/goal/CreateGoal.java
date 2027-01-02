@@ -3,6 +3,7 @@ package com.hireline.app.goal;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
@@ -18,8 +19,10 @@ public class CreateGoal {
     private final GoalRepository goals;
     private final DraftRoleProfile drafter;
     private final AskIntakeQuestions intake;
+    private final BackgroundWork work;
 
-    public CreateGoal(GoalRepository goals, DraftRoleProfile drafter, AskIntakeQuestions intake) {
+    public CreateGoal(GoalRepository goals, DraftRoleProfile drafter, AskIntakeQuestions intake, BackgroundWork work) {
+        this.work = work;
         this.goals = goals;
         this.drafter = drafter;
         this.intake = intake;
@@ -50,12 +53,14 @@ public class CreateGoal {
         if (text.length() > MAX_LENGTH) {
             throw new InvalidInputException("Keep the goal under " + MAX_LENGTH + " characters.");
         }
-        HiringGoal goal = goals.create(text, plannedRounds);
-        if (askFirst && goals.moveIntake(goal.id(), AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, null)) {
-            intake.askInBackground(goal.id());
-            return goals.find(goal.id()).orElseThrow();
-        }
-        drafter.draftInBackground(goal.id());
-        return goal;
+        return work.saveAndStart(() -> { // a goal that will ask first is DRAFTING for a moment
+            HiringGoal goal = goals.create(text, plannedRounds);
+            if (askFirst && goals.moveIntake(goal.id(), AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, null)) {
+                intake.askInBackground(goal.id());
+                return goals.find(goal.id()).orElseThrow();
+            }
+            drafter.draftInBackground(goal.id());
+            return goal;
+        });
     }
 }

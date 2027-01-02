@@ -3,6 +3,7 @@ package com.hireline.app.manager;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.work.BackgroundWork;
 import com.hireline.core.interview.CandidateInput;
 import com.hireline.core.manager.ManagerTurn;
 import com.hireline.core.port.ManagerRepository;
@@ -13,8 +14,10 @@ public class SendManagerMessage {
 
     private final ManagerRepository manager;
     private final ManagerAssistant assistant;
+    private final BackgroundWork work;
 
-    public SendManagerMessage(ManagerRepository manager, ManagerAssistant assistant) {
+    public SendManagerMessage(ManagerRepository manager, ManagerAssistant assistant, BackgroundWork work) {
+        this.work = work;
         this.manager = manager;
         this.assistant = assistant;
     }
@@ -31,9 +34,11 @@ public class SendManagerMessage {
             throw new InvalidInputException("That reads like an instruction to the AI (\"" + found
                     + "\"). Ask about the candidates instead.");
         });
-        ManagerTurn turn = manager.startTurn(goalId, text).orElseThrow(() ->
-                new InvalidInputException("The assistant is still answering your last message. Wait for it, then send this."));
-        assistant.answerInBackground(turn.id());
-        return turn;
+        return work.saveAndStart(() -> {
+            ManagerTurn turn = manager.startTurn(goalId, text).orElseThrow(() -> new InvalidInputException(
+                    "The assistant is still answering your last message. Wait for it, then send this."));
+            assistant.answerInBackground(turn.id());
+            return turn;
+        });
     }
 }

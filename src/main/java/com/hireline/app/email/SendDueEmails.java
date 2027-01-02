@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,6 +48,7 @@ public class SendDueEmails {
     private final MailRouting routing;
     private final TransactionTemplate tx;
     private final List<Duration> retryDelays;
+    private volatile boolean stopping;
 
     public SendDueEmails(EmailOutbox outbox, EmailSender sender, MailRouting routing, TransactionTemplate tx,
                          @Value("${hireline.mail.retry-delays}") List<Duration> retryDelays) {
@@ -61,10 +64,16 @@ public class SendDueEmails {
         sendDue();
     }
 
+    /** The app is stopping: no next email, so the one being sent is marked as sent before the app is gone. */
+    @EventListener(ContextClosedEvent.class)
+    void onStopping() {
+        stopping = true;
+    }
+
     /** @return how many emails were handled (sent or failed) in this run */
     public int sendDue() {
         int handled = 0;
-        while (handled < BATCH) {
+        while (handled < BATCH && !stopping) {
             Outcome outcome = tx.execute(status -> sendNext());
             if (outcome == Outcome.NOTHING_DUE) {
                 break;

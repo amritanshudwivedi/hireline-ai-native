@@ -4,7 +4,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -57,11 +59,13 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
     }
 
     @Override
-    public int failInterrupted() {
+    public int failInterrupted(Set<Long> stillRunning) {
         return jdbc.sql("""
                 UPDATE rejection_feedback_draft SET status = 'FAILED', error = 'The app restarted while the AI was drafting.'
-                WHERE status = 'DRAFTING'
-                """).update();
+                WHERE status = 'DRAFTING' AND candidate_id <> ALL (CAST(string_to_array(:stillRunning, ',') AS bigint[]))
+                """)
+                .param("stillRunning", stillRunning.stream().map(String::valueOf).collect(Collectors.joining(",")))
+                .update();
     }
 
     @Override

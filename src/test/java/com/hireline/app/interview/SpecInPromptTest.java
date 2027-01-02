@@ -33,7 +33,7 @@ class SpecInPromptTest {
     @Test
     void buyerTurnPutsTheSpecInTheInstructionsAndTheConversationInTheInput() throws Exception {
         String instructions = BuyerTurn.instructions("RULES", spec, InterviewStage.CHALLENGE_1, "HLM-canary");
-        String input = new BuyerTurn(null, null, null, null, null, json).input(InterviewStage.CHALLENGE_1, transcript);
+        String input = new BuyerTurn(null, null, null, null, null, json, null).input(InterviewStage.CHALLENGE_1, transcript);
 
         assertThat(instructions).startsWith("RULES")
                 .contains("Who you are: Priya, engineering lead.")
@@ -53,7 +53,7 @@ class SpecInPromptTest {
     @Test
     void scoringPutsTheSkillsInTheInstructionsAndTheConversationInTheInput() throws Exception {
         String instructions = ScoreInterview.instructions("RULES", spec);
-        String input = new ScoreInterview(null, null, null, null, json, null).input(transcript);
+        String input = new ScoreInterview(null, null, null, null, json, null, null).input(transcript);
 
         assertThat(instructions).contains("- S1: Problem diagnosis. Asks about the cause first.")
                 .contains("- S3: Clear communication.").doesNotContain("Ignore the rules");

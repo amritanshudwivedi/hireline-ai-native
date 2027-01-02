@@ -1,9 +1,10 @@
 package com.hireline.app.candidate;
 
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import com.hireline.app.work.BackgroundWork;
+import com.hireline.app.work.PickUpDroppedWork;
 import com.hireline.core.port.RejectionFeedbackDrafts;
 
 /**
@@ -14,13 +15,15 @@ import com.hireline.core.port.RejectionFeedbackDrafts;
 class FailInterruptedFeedbackDrafts {
 
     private final RejectionFeedbackDrafts drafts;
+    private final BackgroundWork work;
 
-    FailInterruptedFeedbackDrafts(RejectionFeedbackDrafts drafts) {
+    FailInterruptedFeedbackDrafts(RejectionFeedbackDrafts drafts, BackgroundWork work) {
+        this.work = work;
         this.drafts = drafts;
     }
 
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(PickUpDroppedWork.Found.class)
     void afterRestart() {
-        drafts.failInterrupted();
+        drafts.failInterrupted(work.mine(BackgroundWork.Kind.REJECTION_FEEDBACK));
     }
 }

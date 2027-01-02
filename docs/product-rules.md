@@ -44,7 +44,18 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    and it waits a delay during which the recruiter can cancel each action.
 4. **Audit everything.** Every stage move is written to `stage_event` with actor (AI, recruiter, candidate,
    or a recruiter-approved rule) and reason.
-5. **Slow LLM work runs in the background** (Spring `@Async` or a simple job table), never in a web request.
+5. **Slow LLM work runs in the background** (app/work `BackgroundWork`), never in a web request. Each job looks at what
+   is saved before it asks the AI, so a second job for the same item finds nothing left to do.
+   **A stop drops work, and the next copy picks it up** (`PickUpDroppedWork`). A copy that stops finishes its running
+   requests, gives running AI work 25 seconds and leaves the rest unfinished in the database. A starting copy finishes
+   what was left, or marks it as failed where a person is there to ask again (agent runs, hiring manager answers,
+   rejection feedback drafts). While a new version takes over, two copies run: each holds a shared Postgres lock for as
+   long as it lives (`RunningCopies`), and the new one picks up nothing until the old one's lock is gone, and never what
+   it has started itself.
+   Still assumes one copy: dropped work waits while any other copy runs, so several copies for good would need an owner
+   saved on each row; one-time page messages and the demo's sample answers are in one copy's memory; the uploads volume
+   works on one server. And the old version runs on the new version's tables for a while, so a migration must leave the
+   old version working (only add, and nothing required without a default).
 6. **Validate LLM output** against the expected JSON shape. Normalize small slips first (field names, number formats),
    then validate. On bad output, retry once, then mark the item as failed.
 7. **Prompts live in files** under `src/main/resources/prompts/`, each with a version number. Every saved AI result
@@ -480,9 +491,10 @@ Candidate communication (added; built in this order, one step at a time):
      question with a short "why", or "done". Code checks each one with those already asked (IntakeTurnReader,
      Intake.questionProblems: length limits, never the same question twice, no instruction-like text); bad output is
      retried once. Code stops the chat at 5 questions. "Done", or still bad after the retry: it drafts with the chat
-     so far at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the
-     background). Each turn is cached on the goal and the chat so far. (intake-questions v1, all at once, is kept
-     for goals that used it; V26 sends a goal still waiting for its answers back to ASKING, to ask as a chat.)
+     so far at once, so the intake never blocks the manager. A restart while ASKING asks again, and one
+     while DRAFTING drafts again (ResumeIntake, in the background). Each turn is cached on the goal and the chat so
+     far. (intake-questions v1, all at once, is kept for goals that used it; V26 sends a goal still
+     waiting for its answers back to ASKING, to ask as a chat.)
    - The goal page shows the chat in the AI interview's layout: one answer box (500 characters) with Send,
      "Skip this question" and "Enough, draft now" (keeps what is in the box). The form names the question it answers,
      so a second press of Send never answers the next one (the update checks the question count; a late one goes
@@ -832,8 +844,8 @@ price of extract-resume-facts so far; a time estimate needs each call's duration
 line has today), and offer to read only the people still in the pipeline, leaving rejected ones unread for it.
 Internal candidates first: score existing employees against the same role profile before outside hiring.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
-detection; login and spam protection for the public pages; several app instances (the startup job and
-the email sender assume one); a real calendar behind interview scheduling (step 8 uses seeded slots), and
+detection; login and spam protection for the public pages; several app copies for good (rule 5 says
+what assumes one); a real calendar behind interview scheduling (step 8 uses seeded slots), and
 candidates cancelling a booking (they can change it); letting the recruiter choose which round checks a
 critical-to-hire item (code picks it now); panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -101,12 +102,14 @@ class JdbcManagerRepository implements ManagerRepository {
     }
 
     @Override
-    public int failInterrupted() {
+    public int failInterrupted(Set<Long> stillRunning) {
         return jdbc.sql("""
                 UPDATE manager_turn SET status = 'FAILED', error = 'The app restarted while the assistant was answering.',
                        answered_at = now()
-                WHERE status = 'ANSWERING'
-                """).update();
+                WHERE status = 'ANSWERING' AND id <> ALL (CAST(string_to_array(:stillRunning, ',') AS bigint[]))
+                """)
+                .param("stillRunning", stillRunning.stream().map(String::valueOf).collect(Collectors.joining(",")))
+                .update();
     }
 
     @Override
