@@ -110,6 +110,41 @@ mvn test                          # unit and integration tests
 mvn -Pe2e test                    # browser tests (Playwright): the main recruiter and candidate paths
 ```
 
+## Run the image
+
+After a merge, GitHub packages the newest commit on `main` as `ghcr.io/amritanshudwivedi/hireline-ai-native:<commit>`
+(the commit's full id). `.github/workflows/image.yml` looks for one twice an hour and can be started by hand. It keeps an
+image only after the image has started with an empty Postgres and the fake AI. To build one yourself:
+`docker build -t hireline .`
+
+Put the settings in a file on the server, for example `hireline.env` ([.env.example](.env.example) lists
+them). Inside the container, `localhost` is the container itself, so `DB_URL` names the database's own address:
+
+```
+DB_URL=jdbc:postgresql://hireline-db:5432/hireline
+DB_USER=hireline
+DB_PASSWORD=<your password>
+PUBLIC_BASE_URL=https://<your address>
+```
+
+```bash
+docker network create hireline
+docker run -d --restart unless-stopped --name hireline-db --network hireline -v hireline-db:/var/lib/postgresql/data \
+  -e POSTGRES_DB=hireline -e POSTGRES_USER=hireline -e POSTGRES_PASSWORD='<your password>' postgres:16
+docker run -d --restart unless-stopped --name hireline --network hireline -p 127.0.0.1:8080:8080 \
+  --env-file hireline.env -v hireline-uploads:/data/uploads ghcr.io/amritanshudwivedi/hireline-ai-native:<commit>
+curl localhost:8080/actuator/health        # "status":"UP" once it has started
+```
+
+- **Uploaded resumes** are in `/data/uploads`. Keep the `-v` for it, or they go when the container does. To use a folder
+  on the server instead of a volume, give it to the app's user first: `chown 10001 <folder>`.
+- **A new version:** `docker rm -f hireline`, then the last `docker run` again with the new commit. Flyway updates the
+  database as it starts.
+- **Who can open it:** the recruiter pages have no login yet, so the command above answers only on the server itself.
+  Put something that asks for a login in front of those pages before opening it to others.
+- **Downloading it:** GitHub makes a new package private. Until its owner makes it public, `docker login ghcr.io` first,
+  with a token that can read packages.
+
 ## Architecture
 
 Light hexagonal: the rules are plain Java with no Spring; the database, the AI provider, email and the calendar are

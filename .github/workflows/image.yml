@@ -1,0 +1,36 @@
+# Builds HireLine's image from the newest commit on main and keeps it in this repo's package registry, labelled with the
+# commit. On a schedule, because a merge made by the auto-merge job starts no other workflow. image.py does the work: it
+# stops early when the commit already has an image, and keeps nothing that doesn't start.
+name: Image
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# One at a time, so two runs never build the same commit twice.
+concurrency:
+  group: image
+
+jobs:
+  image:
+    name: Build, check and keep the image
+    # A run started by hand can name another branch. Only main gets an image.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Log in to the package registry
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python3 .github/scripts/image.py
