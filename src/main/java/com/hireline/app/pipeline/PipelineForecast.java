@@ -63,18 +63,14 @@ public class PipelineForecast {
         }
         RoundPlan plan = roundPlans.inUse(profile.get()).plan();
         Map<Integer, Integer> roundsByVersion = new HashMap<>();
-        List<Funnel.Path> paths = candidates.findByGoal(goalId).stream()
-                .map(c -> path(c, ownRounds(c, roundsByVersion)))
+        List<Candidate> people = candidates.findByGoal(goalId);
+        Map<Long, List<Funnel.Move>> moves = events.movesByGoal(goalId);
+        List<Funnel.Path> paths = people.stream()
+                .map(c -> new Funnel.Path(c.stage(), moves.getOrDefault(c.id(), List.of()), ownRounds(c, roundsByVersion)))
                 .toList();
         Funnel.Forecast forecast = Funnel.forecast(goal.get().targetHires(), plan.size(), paths,
                 settings.assumedPassRates(), settings.minDecisions());
         return Optional.of(new GoalForecast(goal.get(), profile.get(), plan, forecast));
-    }
-
-    private Funnel.Path path(Candidate candidate, int ownRounds) {
-        return new Funnel.Path(candidate.stage(), events.findByCandidate(candidate.id()).stream()
-                .map(logged -> new Funnel.Move(logged.event().from(), logged.event().to()))
-                .toList(), ownRounds);
     }
 
     /** The size of the round plan the candidate is pinned to (entering round 1 pins it); 0 if not pinned yet. */
