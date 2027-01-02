@@ -1,4 +1,5 @@
 # Asks GitHub to merge the builder's pull requests by itself once the merge rule is satisfied. It approves nothing.
+# GitHub merges with this job's permissions, so closing the ticket needs "issues: write".
 # Runs from main and never checks out the pull request's code.
 name: Auto-merge
 
@@ -20,6 +21,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      issues: write
       pull-requests: write
     steps:
       - env:

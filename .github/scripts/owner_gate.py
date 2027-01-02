@@ -8,8 +8,9 @@ import re
 import subprocess
 import sys
 
-# The floor for every product. A profile can add paths to it, never remove one.
-FACTORY = re.compile(r"^(\.github/|\.claude/|\.factory/|\.mvn/|\.gitattributes$|\.mcp\.json$|mvnw|(.*/)?(CLAUDE|AGENTS)(\.local)?\.md$)")
+# The floor for every product. A profile can add paths to it, never remove one. A file that passes it still waits unless
+# the profile's short list names it: withoutOwner for any change, withoutOwnerWhenNew for a file that did not exist.
+FACTORY = re.compile(r"^(\.github/|(.*/)?\.claude/|\.factory/|\.mvn/|\.gitattributes$|\.mcp\.json$|mvnw|(.*/)?(CLAUDE|AGENTS)(\.local)?\.md$)")
 LIBRARIES = re.compile(r"(^|/)pom\.xml$")
 TESTS = re.compile(r"^src/test/")
 MIGRATIONS = re.compile(r"^src/main/resources/db/migration/")
@@ -27,6 +28,8 @@ def reasons(files, profile, same_repo):
     if profile["ownerApproval"]["everyChange"]:
         found.append("the profile says every change waits, for now")
     extra = [re.compile(p) for p in profile["ownerApproval"].get("extraPaths", [])]
+    safe = [re.compile(p) for p in profile["ownerApproval"].get("withoutOwner", [])]
+    safe_when_new = [re.compile(p) for p in profile["ownerApproval"].get("withoutOwnerWhenNew", [])]
     marks = 0
     for f in files:
         paths = [p for p in (f["filename"], f.get("previous_filename")) if p]
@@ -43,6 +46,9 @@ def reasons(files, profile, same_repo):
                 found.append(f"it touches login or security: {path}")
             if any(p.search(path) for p in extra):
                 found.append(f"the profile lists this file: {path}")
+            listed = safe + safe_when_new if f["status"] == "added" else safe
+            if not any(p.fullmatch(path) for p in listed):
+                found.append(f"it is not on the short list of safe changes: {path}")
         if any(TESTS.search(p) for p in paths):
             if f["status"] == "removed":
                 found.append(f"it removes a test file: {name}")

@@ -5,7 +5,17 @@
     "browserTest": "mvn -B -ntp -Pe2e test"
   },
   "ownerApproval": {
-    "everyChange": true,
+    "everyChange": false,
+    "withoutOwner": [
+      "src/main/resources/templates/.+\\.html",
+      "src/main/resources/static/.+\\.(css|png|jpe?g|gif|webp|ico)",
+      "docs/.+\\.(md|png|jpe?g|gif|webp)",
+      "README\\.md",
+      "src/main/java/com/hireline/(app/pipeline|core/(pipeline|scoring))/[^/]+\\.java"
+    ],
+    "withoutOwnerWhenNew": [
+      "src/test/(e2e/)?java/com/hireline/.*Test\\.java"
+    ],
     "extraPaths": [
       "^src/main/java/com/hireline/(adapter|app|core)/email/",
       "^src/main/java/com/hireline/(adapter|app|core)/llm/",
