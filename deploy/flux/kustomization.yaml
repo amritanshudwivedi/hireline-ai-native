@@ -1,0 +1,21 @@
+# Flux for one server: only the part that fetches packs and the part that applies them. How to use it: README, "Let the
+# server fetch new versions". install.yaml is Flux's own file, unchanged; test_flux.py checks that and has the command
+# that makes it. These patches take away its rights over the whole cluster, and rights.yaml gives back what it needs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - install.yaml
+  - rights.yaml
+patches:
+  - patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: cluster-reconciler-flux-system
+  - patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: crd-controller-flux-system

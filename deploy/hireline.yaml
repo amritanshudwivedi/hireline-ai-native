@@ -40,6 +40,7 @@ spec:
       containers:
         - name: hireline
           image: ghcr.io/amritanshudwivedi/hireline-ai-native
+          # The server's own address, which only the server knows (README).
           envFrom:
             - configMapRef:
                 name: hireline

@@ -1,5 +1,6 @@
 # Decides whether a change waits for the owner's approval. It runs from main (pull_request_target), so a pull request
-# can't change this file for itself. It never checks out or runs the pull request's code.
+# can't change this file for itself. It never checks out or runs the pull request's code. Once the gate passes, the last
+# job waits for the merge and does what GitHub doesn't do after one made by the auto-merge job.
 name: Owner
 
 on:
@@ -61,3 +62,25 @@ jobs:
             success/false/skipped|success/true/success) exit 0 ;;
             *) exit 1 ;;
           esac
+
+  after-merge:
+    name: After the merge
+    needs: gate
+    # Said in full, because GitHub skips a job when any job before it was skipped, and "approval" often is.
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the merge, start the Image workflow and close the ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/after_merge.py

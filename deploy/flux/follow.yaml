@@ -1,0 +1,32 @@
+# What Flux fetches and where it goes. setup.sh applies this file after Flux itself is there.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: hireline
+  namespace: flux-system
+spec:
+  # Without a "ref", Flux follows the tag "latest": the newest pack of main. go-back.sh adds a "ref" to hold an earlier
+  # one. None is written here, so running setup.sh again leaves that hold alone.
+  url: oci://ghcr.io/amritanshudwivedi/hireline-ai-native/deploy
+  interval: 5m
+  # Only a pack signed by this repo's Image workflow on main. GitHub vouches for that, so there is no key to keep.
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/amritanshudwivedi/hireline-ai-native/\.github/workflows/image\.yml@refs/heads/main$
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hireline
+  namespace: flux-system
+spec:
+  sourceRef:
+    kind: OCIRepository
+    name: hireline
+  path: ./
+  interval: 5m
+  serviceAccountName: hireline
+  # Flux deletes nothing, so a mistake in a pack can't take the database or the uploads with it.
+  prune: false

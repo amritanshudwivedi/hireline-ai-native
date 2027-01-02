@@ -113,9 +113,9 @@ mvn -Pe2e test                    # browser tests (Playwright): the main recruit
 ## Run the image
 
 After a merge, GitHub packages the newest commit on `main` as `ghcr.io/amritanshudwivedi/hireline-ai-native:<commit>`
-(the commit's full id). `.github/workflows/image.yml` looks for one twice an hour and can be started by hand. It keeps an
-image only after the image has started with an empty Postgres and the fake AI. To build one yourself:
-`docker build -t hireline .`
+(the commit's full id). The merge starts `.github/workflows/image.yml`, which also looks for a new commit on a schedule
+and can be started by hand. It keeps an image only after the image has started with an empty Postgres and the fake AI.
+Anyone can download the images, without a login. To build one yourself: `docker build -t hireline .`
 
 Put the settings in a file on the server, for example `hireline.env` ([.env.example](.env.example) lists
 them). Inside the container, `localhost` is the container itself, so `DB_URL` names the database's own address:
@@ -142,8 +142,6 @@ curl localhost:8080/actuator/health        # "status":"UP" once it has started
   database as it starts.
 - **Who can open it:** the recruiter pages have no login yet, so the command above answers only on the server itself.
   Put something that asks for a login in front of those pages before opening it to others.
-- **Downloading it:** GitHub makes a new package private. Until its owner makes it public, `docker login ghcr.io` first,
-  with a token that can read packages.
 
 ## Run it on a k3s server
 
@@ -155,12 +153,13 @@ curl localhost:8080/actuator/health        # "status":"UP" once it has started
 - **The [Tailscale operator](https://tailscale.com/kb/1236/kubernetes-operator)** in its usual namespace, `tailscale`,
   with MagicDNS and HTTPS turned on for your tailnet.
 
-In `deploy/kustomization.yaml`, set `newTag` to the commit to run and put your tailnet's name in `PUBLIC_BASE_URL`. Then,
-on the server:
+In `deploy/kustomization.yaml`, set `newTag` to the commit to run. Then, on the server:
 
 ```bash
 kubectl apply -f deploy/namespace.yaml
 kubectl -n hireline create secret generic hireline-db --from-literal=password="$(openssl rand -hex 24)"
+kubectl -n hireline create configmap hireline \
+  --from-literal=PUBLIC_BASE_URL='https://hireline-test.<your tailnet>.ts.net'
 kubectl apply -k deploy
 kubectl -n hireline rollout status deploy/hireline     # waits until the health page answers
 kubectl -n hireline get ingress hireline               # shows the address, https://hireline-test.<your tailnet>.ts.net
@@ -168,17 +167,47 @@ kubectl -n hireline get ingress hireline               # shows the address, http
 
 - **The password** is only in that secret, never in the repo. Make it once: Postgres keeps the first one it is given, so
   a new secret later locks the app out.
-- **A new version:** change `newTag` and run `kubectl apply -k deploy` again. The app is away while the new version
-  starts. The database and the uploaded resumes are on volumes of their own and stay. `kubectl delete -k deploy` deletes
-  them too.
+- **The server's address** is only in the settings `hireline` on the server, never in the repo. The links in emails start
+  with it. To change it: `kubectl -n hireline edit configmap hireline`, then
+  `kubectl -n hireline rollout restart deployment/hireline`.
+- **A new version:** let the server fetch it (next section), or change `newTag` and run `kubectl apply -k deploy` again.
+  The app is away while the new version starts. The database and the uploaded resumes are on volumes of their own and
+  stay. `kubectl delete namespace hireline` deletes everything, them too.
 - **Reading the emails:** `kubectl -n hireline port-forward svc/mailpit 8025`, then http://localhost:8025 on that
   machine. Mailpit forgets them when it restarts.
 - **Who can open it:** the devices your tailnet's access rules let in, and whoever can log in to the server. The
   recruiter pages have no login, so leave Funnel, which would open the app to the internet, off.
 - **What it can reach:** its own Postgres, Mailpit and the cluster's name lookup. A real AI provider or mail server would
   need a new rule in `deploy/network.yaml`.
-- **Downloading the image:** if the package is private, give k3s a token that can read packages in
-  `/etc/rancher/k3s/registries.yaml`.
+
+## Let the server fetch new versions
+
+Once HireLine runs on the server as above, it can follow `main` by itself. On the server, in an up-to-date copy of this
+repo:
+
+```bash
+sh deploy/setup.sh                     # once; running it again is safe
+sh deploy/go-back.sh <commit>          # go back to an earlier commit (its full id) and stay there
+sh deploy/go-back.sh main              # follow main again
+```
+
+After a merge, the Image workflow keeps the new image, packs `deploy/` with that exact image, signs the pack and keeps it
+at `ghcr.io/amritanshudwivedi/hireline-ai-native/deploy`. `setup.sh` installs the two parts of
+[Flux](https://fluxcd.io) that look for a new pack every 5 minutes and put it in place.
+
+- **Who can change the server:** only a pack signed by this repo's Image workflow on `main`. GitHub vouches for the
+  signature, so there is no key to keep, and the signature is in Sigstore's public record. Anything else is refused and
+  the old version keeps running.
+- **What Flux can change:** only the things `deploy/` is made of, in the namespace `hireline`. It can't read the password
+  and it deletes nothing, so something removed from `deploy/` stays on the server until you delete it. When a change adds
+  a new kind of thing to `deploy/`, or touches `deploy/flux/`, run `setup.sh` again.
+- **What stays:** the candidates, the uploads, the password and the server's address, when you run `setup.sh`, get a new
+  version or go back. Changes made by hand to anything in `deploy/` don't: Flux puts them right within 5 minutes.
+- **Going back** works for commits that have a pack, which is every commit the Image workflow has built since this was
+  added. The database keeps the newer version's changes, which only ever add to it.
+- **Is it up to date?** `kubectl -n flux-system get ocirepository,kustomization` shows the version in place, or why a pack
+  was refused.
+- **What it needs:** the server must reach `ghcr.io` for the packs and images, and `sigstore.dev` to check signatures.
 
 ## Architecture
 

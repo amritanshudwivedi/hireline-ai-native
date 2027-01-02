@@ -7,6 +7,8 @@
    short list below.
 5. **Merge:** GitHub merges once the "Factory gate" and "Owner gate" checks pass. `.github/rulesets/main.json` is a copy
    of that rule, ready to import in the repo's settings.
+6. **After the merge:** the last job in `owner-gate.yml` starts the Image workflow and closes the ticket, which GitHub
+   doesn't do by itself after such a merge.
 
 ## What merges without the owner
 
