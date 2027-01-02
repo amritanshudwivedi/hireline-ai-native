@@ -4,7 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +17,7 @@ import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.interview.Decision;
+import com.hireline.core.pipeline.Funnel;
 import com.hireline.core.port.StageEventRepository;
 
 @Repository
@@ -55,6 +59,25 @@ class JdbcStageEventRepository implements StageEventRepository {
                 .param("candidateId", candidateId)
                 .query(this::map)
                 .list();
+    }
+
+    @Override
+    public Map<Long, List<Funnel.Move>> movesByGoal(long goalId) {
+        Map<Long, List<Funnel.Move>> moves = new HashMap<>();
+        jdbc.sql("""
+                SELECT e.candidate_id, e.from_stage, e.to_stage
+                FROM stage_event e JOIN candidate c ON c.id = e.candidate_id
+                WHERE c.goal_id = :goalId
+                ORDER BY e.created_at, e.id
+                """)
+                .param("goalId", goalId)
+                .query(rs -> {
+                    String from = rs.getString("from_stage");
+                    moves.computeIfAbsent(rs.getLong("candidate_id"), id -> new ArrayList<>())
+                            .add(new Funnel.Move(from == null ? null : Stage.valueOf(from),
+                                    Stage.valueOf(rs.getString("to_stage"))));
+                });
+        return moves;
     }
 
     @Override
