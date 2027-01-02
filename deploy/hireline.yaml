@@ -1,0 +1,133 @@
+# The app, its uploads and its private address.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hireline
+spec:
+  replicas: 1
+  # The old version stops before the new one starts: the app assumes a single instance (README, "Assumptions").
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hireline
+  template:
+    metadata:
+      labels:
+        app: hireline
+    spec:
+      # No login to the cluster.
+      automountServiceAccountToken: false
+      # Without this the cluster adds HIRELINE_... variables, which Spring could read as settings.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # the image's own user
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: hireline
+          image: ghcr.io/amritanshudwivedi/hireline-ai-native
+          envFrom:
+            - configMapRef:
+                name: hireline
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/hireline
+            - name: DB_USER
+              value: hireline
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hireline-db
+                  key: password
+            - name: MAIL_HOST
+              value: mailpit
+            - name: LLM_PROVIDER
+              value: fake
+          ports:
+            - containerPort: 8080
+          # Up to five minutes for the first start and its database changes.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            timeoutSeconds: 5
+          # Not the whole health page: a restart of the app doesn't mend a database that is down.
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: uploads
+              mountPath: /data/uploads
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hireline
+spec:
+  type: ClusterIP
+  selector:
+    app: hireline
+  ports:
+    - port: 8080
+---
+# The Tailscale operator turns this into https://hireline-test.<your tailnet>.ts.net, for your own devices only.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hireline
+  annotations:
+    # Funnel would open the app to the whole internet, and its recruiter pages have no login.
+    tailscale.com/funnel: "false"
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [hireline-test]
+  defaultBackend:
+    service:
+      name: hireline
+      port:
+        number: 8080

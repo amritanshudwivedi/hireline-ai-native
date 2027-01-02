@@ -103,6 +103,17 @@ class ImageTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "stopped while starting"):
             image.check("postgres:16")  # stops at once: it is given no password
 
+    def test_an_image_that_stops_before_it_is_looked_at_fails_the_check(self):
+        docker = image.docker
+
+        def slow_docker(*args):
+            printed = docker(*args)
+            if "--publish" in args:  # the app, not its database
+                docker("wait", args[args.index("--name") + 1])
+            return printed
+        with mock.patch.object(image, "docker", slow_docker):
+            self.test_an_image_that_does_not_start_fails_the_check()
+
     def test_it_has_java_21_and_a_normal_user(self):
         self.assertIn('JAVA_VERSION="21', self.in_image("sh", "-c", 'cat "$JAVA_HOME/release"'))
         self.assertEqual("10001", self.in_image("id", "-u"))
