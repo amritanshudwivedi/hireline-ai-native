@@ -16,11 +16,45 @@ TESTS = re.compile(r"^src/test/")
 MIGRATIONS = re.compile(r"^src/main/resources/db/migration/")
 SECURITY = re.compile(r"(security|login|logout|auth|csrf|password|credential|secret)", re.I)
 TEST_MARK = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
-TEST_NAME = re.compile(r"\bvoid\s+(\w+)\s*\(")
-COMMENT = re.compile(r"\s*(//|/\*|\*)")
-# The last part is a comment that stays open, which can hide the tests below it.
-SKIP_MARK = re.compile(r"@[\w.]*(Disabled|Enabled|Ignore)|assum(e(True|False|That)|ingThat)\s*\(|^\s*/\*(?!\*|.*\*/)")
+SKIP_MARK = re.compile(r"@[\w.]*(Disabled|Enabled|Ignore)|assum(e(True|False|That)|ingThat)\s*\(|\babort\s*\(|TestAborted"
+                       r"|ExecutionCondition")
+# Java's strings and comments, so the code around them can be read without them.
+QUIET = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])\'|//[^\n]*|/\*[\s\S]*?\*/')
+MODIFIERS = r"((?:\b(?:public|protected|private|static|abstract|final)\s+)*)"
+METHOD = re.compile(MODIFIERS + r"\bvoid\s+(\w+)\s*\(")
+TEST_METHOD = re.compile(TEST_MARK.pattern + r"[^;]*?" + METHOD.pattern)
+TYPE = re.compile(MODIFIERS + r"\b((?:class|interface|enum|record)\s+\w+)")
 DESTRUCTIVE = re.compile(r"\b(drop|truncate|delete|update|rename|alter\s+column|do\s+\$)", re.I)
+
+
+def outline(code):
+    """What decides which tests run in a piece of Java: its tests, methods and types, and how deep each one sits."""
+    code = QUIET.sub(lambda m: '""' if m[0][0] in "\"'" else " ", code)
+    found = set()
+    for kind in (TEST_METHOD, METHOD, TYPE):
+        for m in kind.finditer(code):
+            modifiers, name = m.groups()[-2:]
+            above = code[:m.start(m.lastindex - 1)]
+            found.add((kind, above.count("{") - above.count("}"), *modifiers.split(), *name.split()))
+    # An open brace, comment or string changes what the code after this piece means.
+    balance = (code.count("{") - code.count("}"), code.count("/*"), code.count("*/"), code.count('"""'))
+    marks = len(TEST_MARK.findall(code))
+    checks = len(re.findall(r"\bassert\w*\s*\(", code))
+    exits = len(re.findall(r"\breturn\s*;", code))
+    return found, balance, marks, checks, exits
+
+
+def may_stop_a_test(patch):
+    """Compares a test file before and after, one piece of the patch at a time. A harmless edit may also answer yes."""
+    checks = 0
+    for hunk in re.split(r"^@@.*$", patch, flags=re.M):
+        lines = [l for l in hunk.split("\n") if not l.startswith("\\")]
+        before = outline("\n".join(l[1:] for l in lines if not l.startswith("+")))
+        after = outline("\n".join(l[1:] for l in lines if not l.startswith("-")))
+        if before[0] - after[0] or before[1] != after[1] or after[2] < before[2] or after[4] > before[4]:
+            return True
+        checks += after[3] - before[3]
+    return checks < 0
 
 
 def reasons(files, profile, same_repo):
@@ -59,10 +93,9 @@ def reasons(files, profile, same_repo):
                 found.append(f"the change to a test file is too big to read here: {name}")
             if any(SKIP_MARK.search(l) for l in added):
                 found.append(f"it may skip a test: {name}")
-            now, before = ("\n".join(l for l in lines if not COMMENT.match(l)) for lines in (added, removed))
-            marks += len(TEST_MARK.findall(now)) - len(TEST_MARK.findall(before))
-            for gone in sorted(set(TEST_NAME.findall(before)) - set(TEST_NAME.findall(now))):
-                found.append(f"it may remove a test: {gone} in {name}")
+            if f["status"] != "added" and may_stop_a_test(patch or ""):
+                found.append(f"it may remove or switch off a test: {name}")
+            marks += sum(len(TEST_MARK.findall(l)) for l in added) - sum(len(TEST_MARK.findall(l)) for l in removed)
         if any(MIGRATIONS.search(p) for p in paths):
             if f["status"] != "added":
                 found.append(f"it changes a database change that already exists: {name}")

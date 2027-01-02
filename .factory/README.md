@@ -15,12 +15,13 @@ it is on this short list:
 
 - page designs: `src/main/resources/templates/` and `src/main/resources/static/`
 - documents: `docs/` and the main `README.md`
-- new or changed Java tests in `src/test/`, as long as no test is removed, renamed, moved or skipped
+- new or changed Java tests in `src/test/`, as long as no test is removed, renamed, moved or switched off
 - the forecast and scoring maths: the Java files directly in `app/pipeline/`, `core/pipeline/` and `core/scoring/`
 
 One file outside the list is enough to make the whole change wait, and so is a new folder that nobody has listed. The
 list is `ownerApproval.withoutOwner` in `profile.json`. `owner_gate.py` and `ownerApproval.extraPaths` still hold risky
-files, such as `docs/CLAUDE.md`, even inside a folder on the list. Set `everyChange` to `true` to make every change wait.
+files inside a folder on the list: `docs/CLAUDE.md`, and `static/reject-feedback.js`, which starts paid AI drafts and
+fills in the text of the rejection email. Set `everyChange` to `true` to make every change wait.
 
 ## GitHub settings it depends on
 

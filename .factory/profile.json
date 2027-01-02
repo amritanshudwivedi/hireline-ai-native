@@ -16,6 +16,7 @@
     "extraPaths": [
       "^src/main/java/com/hireline/(adapter|app|core)/email/",
       "^src/main/java/com/hireline/(adapter|app|core)/llm/",
+      "^src/main/resources/static/reject-feedback\\.js$",
       "^src/main/resources/application[^/]*\\.ya?ml$",
       "^docker-compose\\.yml$",
       "^\\.env\\.example$"

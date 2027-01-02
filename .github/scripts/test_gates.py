@@ -44,12 +44,40 @@ class OwnerGateTest(unittest.TestCase):
     def test_a_test_that_stops_running_waits(self):
         moved = change("docs/PipelineForecastTest.java", "renamed", None, previous_filename=TEST)
         self.assertTrue(self.waits({**moved, "changes": 0}))
-        # Another test in its place, or the same one turned into a comment, keeps the count of @Test the same.
-        self.assertTrue(self.waits(change(TEST, patch="-    @Test\n-    void a() {}\n+    @Test\n+    void b() {}")))
-        self.assertTrue(self.waits(change(TEST, patch="-    @Test\n-    void a() {}\n+    // @Test\n+    // void a() {}")))
-        self.assertTrue(self.waits(change(TEST, patch="+    /*\n     @Test\n     void a() {}\n+    */")))
-        self.assertTrue(self.waits(change(TEST, patch="+    @EnabledOnOs(OS.MAC)")))
-        self.assertFalse(self.waits(change(TEST, patch="-    void a() {\n+    void a() throws Exception {")))
+        for why, patch in {
+            "another test in its place": "-    @Test\n-    void a() {}\n+    @Test\n+    void b() {}",
+            "commented out by line": "-    @Test\n-    void a() {}\n+    // @Test\n+    // void a() {}",
+            "commented out": "+    /*\n     @Test\n     void a() {}\n+    */",
+            "commented out as Javadoc": "+    /**\n     @Test\n     void a() {}\n+    */",
+            "a comment opened after code": "-    }\n+    } /*\n     @Test\n     void a() {}\n+    */",
+            "a comment that ends in another hunk": "@@ -1 +1 @@\n+    /*\n     int x;\n@@ -90 +91 @@\n     int y;\n+    */",
+            "inside a string": '+    String s = """\n     @Test\n     void a() {}\n+    """;',
+            "an abstract class": "-class ATest {\n+abstract class ATest {",
+            "abstract on its own line": "+abstract\n class ATest {",
+            "an inner class": "+    class Inner {\n     @Test\n     void a() {}\n+    }",
+            "an inner class over two hunks": "@@ -1 +1 @@\n+    class Inner {\n@@ -90 +91 @@\n+    }",
+            "private": "-    void a() {\n+    private void a() {",
+            "static on its own line": "     @Test\n+    static\n     void a() {",
+            "its mark moved to another method": "-    @Test\n     void a() {\n     }\n+    @Test\n     void b() {\n     }",
+            "its mark taken by a new method": "     @Test\n+    void b() {\n+    }\n+\n     void a() {",
+            "aborted": "+        Assumptions.abort();",
+            "aborted with a static import": "+        abort(\"later\");",
+            "left early": "     void a() {\n+        if (x) return;",
+            "its checks removed": "     void a() {\n-        assertEquals(1, x);\n     }",
+            "a condition": "+    @EnabledOnOs(OS.MAC)",
+        }.items():
+            self.assertTrue(self.waits(change(TEST, patch=patch)), why)
+
+    def test_ordinary_edits_to_a_test_file_go_through(self):
+        for why, patch in {
+            "a new test": "     }\n \n+    /**\n+     * Why { this matters.\n+     */\n+    @Test\n+    void b() {\n+        assertEquals(1, x);\n+    }\n }",
+            "a new test, as git often shows it": "     void a() {\n         x();\n+    }\n+\n+    @Test\n+    void b() {\n+        y();\n     }\n }",
+            "a new test above another": "     @Test\n+    void b() {\n+    }\n+\n+    @Test\n     void a() {",
+            "a changed check": "     @Test\n     void a() {\n-        assertEquals(\"{\", x);\n+        assertEquals(\"http://a\", x);\n     }",
+            "a changed signature": "-    void a() {\n+    void a() throws Exception {",
+            "a helper type": "+    record Pair(int a, int b) {\n+    }",
+        }.items():
+            self.assertFalse(self.waits(change(TEST, patch=patch)), why)
 
     def test_a_profile_without_a_short_list_lets_nothing_through(self):
         self.assertTrue(self.waits(change("docs/a.md"), profile={"ownerApproval": {"everyChange": False}}))
@@ -114,7 +142,7 @@ class RealProfileTest(unittest.TestCase):
             self.RESOURCES + "templates/login.html",
             # Email: what sends it, and its words.
             self.JAVA + "app/email/SendDueEmails.java", self.JAVA + "core/candidate/RejectionFeedback.java",
-            self.RESOURCES + "email/offer.txt",
+            self.RESOURCES + "email/offer.txt", self.RESOURCES + "static/reject-feedback.js",
             # Money: the AI calls, their limits, the prompts and the settings.
             self.JAVA + "adapter/llm/OpenAiCompatibleLlmClient.java", self.JAVA + "core/agent/AgentCall.java",
             self.JAVA + "core/interview/CandidateInput.java", self.RESOURCES + "prompts/intake-turn.v2.md",
@@ -128,7 +156,7 @@ class RealProfileTest(unittest.TestCase):
     def test_the_safe_maths_uses_only_saved_data(self):
         """If the forecast or scoring starts to use the AI, email or private links, this fails. Changing it waits."""
         allowed = re.compile(
-            r"java\.util\.[\w.]+|org\.springframework\.(stereotype\.Service|boot\.context\.properties\.\w+)"
+            r"java\.(util|time|math)\.[\w.]+|org\.springframework\.(stereotype\.Service|boot\.context\.properties\.\w+)"
             r"|com\.hireline\.(app\.(pipeline(\.\w+)*|goal\.RoundPlans|interview\.InterviewSpecs)"
             r"|core\.(candidate|goal|interview|pipeline|profile|resume|scoring)(\.\w+)*"
             r"|core\.port\.(Candidate|Goal|Interview|ResumeFact|RoleProfile|RoundFeedback|StageEvent)Repository)")
