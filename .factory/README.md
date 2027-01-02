@@ -9,8 +9,8 @@
 
 `ownerApproval.everyChange` in `profile.json` is `false`, so only risky changes wait for the owner: the ones listed
 under "Limits" in `CLAUDE.md`. `owner_gate.py` and `ownerApproval.extraPaths` in `profile.json` find them by file path
-and content. A new package under `app/` waits until `extraPaths` says it is harmless. Set `everyChange` to `true` to
-make every change wait.
+and content. Everything in `src/main` waits except the folders `extraPaths` names as ordinary, so a new folder waits too.
+Set `everyChange` to `true` to make every change wait.
 
 ## GitHub settings it depends on
 

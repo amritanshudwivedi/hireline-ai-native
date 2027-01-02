@@ -8,14 +8,13 @@
     "everyChange": false,
     "extraPaths": [
       "(?i)^src/main/java/.*(mail|llm|provider)",
-      "^src/main/java/com/hireline/app/(?!(company|pipeline|usage)/)",
-      "^src/main/java/com/hireline/core/(agent/|manager/|candidate/CandidateQuestion\\.|goal/Intake\\.)",
-      "^src/main/java/com/hireline/adapter/web/(\\w+Controller|RequestLog)\\.java$",
+      "^src/main/(?!java/com/hireline/(app/(company|pipeline|usage)|core/(candidate|company|goal|interview|interviewer|pipeline|port|profile|resume|scheduling|scoring|usage)|adapter/(db|file|interview|prompt|resume|scheduling|web))/|resources/(db/migration|fake-llm|static|templates)/)",
+      "^src/main/java/com/hireline/core/(candidate/Candidate(Question)?|goal/Intake|interview/Interview|interviewer/Interviewer|scheduling/Booking)\\.java$",
+      "^src/main/java/com/hireline/adapter/web/(\\w+Controller|CandidatePage|DemoSampleAnswers|RequestLog)\\.java$",
       "^src/main/java/com/hireline/adapter/db/Jdbc(Booking|Candidate\\w*|Interview\\w*|Manager)Repository\\.java$",
-      "^src/main/resources/(email|prompts)/",
-      "^src/main/resources/application[^/]*\\.ya?ml$",
-      "^docker-compose\\.yml$",
-      "^\\.env\\.example$"
+      "(^|/)application[^/]*\\.(ya?ml|properties)$",
+      "^(docker-)?compose[^/]*\\.ya?ml$",
+      "^\\.(env|run/)"
     ]
   },
   "builder": {

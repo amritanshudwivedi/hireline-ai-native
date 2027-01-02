@@ -75,25 +75,38 @@ class RealProfileTest(unittest.TestCase):
             java + "core/port/LlmClient.java", java + "adapter/db/JdbcLlmCache.java",
             java + "adapter/db/JdbcProviderChoiceStore.java", resources + "prompts/intake-turn.v2.md",
             resources + "application.yml", resources + "application-demo.yml", "docker-compose.yml", ".env.example",
+            # Spring reads these settings files too, and some win over application.yml.
+            resources + "application.properties", resources + "application-demo.properties",
+            resources + "config/application.yml", "config/application.yml", resources + "META-INF/spring.factories",
+            "compose.yaml", "docker-compose.override.yml", ".run/HireLine demo.run.xml",
             # The limits on paid AI calls.
             java + "core/agent/AgentCall.java", java + "core/manager/ManagerCall.java",
             java + "core/candidate/CandidateQuestion.java", java + "core/goal/Intake.java",
-            # A new use case waits until someone decides it is harmless.
-            java + "app/somethingnew/DoIt.java",
+            # Who may open a private link.
+            java + "adapter/web/ManagerController.java", java + "adapter/db/JdbcManagerRepository.java",
+            java + "core/scheduling/Booking.java",
+            # A new place waits until someone decides it is harmless.
+            java + "app/somethingnew/DoIt.java", java + "core/somethingnew/Rule.java",
+            java + "adapter/somethingnew/Client.java", "src/main/java/com/other/Main.java",
         ]:
             self.assertTrue(self.waits(change(name)), name)
         self.assertTrue(self.waits(change(TEST, "removed", "-x")))
         self.assertTrue(self.waits(change(MIGRATION, "added", "+DROP TABLE a;")))
 
-    def test_all_code_that_calls_the_ai_sends_email_or_checks_a_private_link_waits(self):
-        """Reads the source, so a new caller in a place the profile doesn't cover fails here."""
+    def test_ordinary_code_reaches_no_ai_email_or_private_link(self):
+        """Reads the source, so an ordinary file that starts to use risky code fails here until the profile covers it."""
+        # Helpers of the packages that wait: they read settings or plans, and never call the AI or send an email.
+        harmless = {"InvalidInputException", "goal.RoundPlans", "interview.InterviewSpecs", "scheduling.SchedulingSettings"}
         risky = re.compile(
-            r"import com\.hireline\.(app\.(llm|email)\.|core\.port\.(LlmClient|FallbackLlm|EmailOutbox|EmailSender);)"
-            r"|InBackground\(|@PathVariable[^,)]*token|\btoken = :", re.I)
-        found = [p.relative_to(ROOT).as_posix() for p in (ROOT / "src/main/java").rglob("*.java")
-                 if risky.search(p.read_text())]
-        self.assertGreater(len(found), 40)
-        self.assertEqual([], [name for name in found if not self.waits(change(name))])
+            r"com\.hireline\.app\.(?!(?:company|pipeline|usage)[.;])([\w.*]+)"
+            r"|\b(LlmClient|FallbackLlm|EmailOutbox|EmailSender|JavaMailSender|RestClient|WebClient|RestTemplate|java\.net\.\w+)\b"
+            r"|(@PathVariable[^,)]*token|\btoken = :)", re.I)
+        sources = [p for p in (ROOT / "src/main/java").rglob("*.java")]
+        ordinary = [p for p in sources if not self.waits(change(p.relative_to(ROOT).as_posix()))]
+        self.assertTrue(0 < len(ordinary) < len(sources))
+        found = [(p.name, use) for p in ordinary for uses in risky.findall(p.read_text()) for use in uses
+                 if use and use not in harmless]
+        self.assertEqual([], found)
 
     def test_ordinary_changes_do_not_wait(self):
         for name in [CODE, "src/main/java/com/hireline/core/candidate/StageRules.java",
